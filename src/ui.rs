@@ -215,6 +215,11 @@ fn set_theme(id: &str) {
     THEME.store(THEMES.iter().position(|t| t.id == id).unwrap_or(0), Ordering::Relaxed);
 }
 
+/// Id of the current window theme.
+pub fn theme_id() -> &'static str {
+    theme().id
+}
+
 /// Whether the current theme uses the pixel sprites.
 pub fn pixel_sprites() -> bool {
     theme().sprites
@@ -918,7 +923,7 @@ impl ChessApp {
                 .flex()
                 .flex_col()
                 .gap(u(14.))
-                .when(crate::pixel_ui::active(), |d| {
+                .when(crate::pixel_ui::has_mascot(), |d| {
                     d.child(img(pixel_ui::mascot(pixel_ui::Mood::Thinking, 96.)).size(u(96.)))
                 })
                 .child(
@@ -1263,7 +1268,7 @@ impl ChessApp {
                     })),
             )
             .child(div().flex_1())
-            .when(crate::pixel_ui::active(), |d| {
+            .when(crate::pixel_ui::has_mascot(), |d| {
                 let mood = if in_line { pixel_ui::Mood::Thinking } else { pixel_ui::Mood::for_class(m.class) };
                 d.child(img(pixel_ui::mascot(mood, 56.)).flex_shrink_0().size(u(56.)))
             })

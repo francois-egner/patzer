@@ -1,3 +1,4 @@
+mod art;
 mod badges;
 mod chesscom;
 mod engine;

@@ -45,6 +45,22 @@ fn icon_body(i: Icon) -> &'static str {
 }
 
 pub(super) fn icon(i: Icon, color: u32, size: f32) -> gpui::Img {
+    let name = match i {
+        Icon::Home => "home",
+        Icon::Games => "games",
+        Icon::Review => "review",
+        Icon::Play => "play",
+        Icon::Puzzles => "puzzles",
+        Icon::Appearance => "appearance",
+        Icon::Analysis => "analysis",
+        Icon::Watch => "watch",
+        Icon::Community => "community",
+        Icon::Events => "events",
+        Icon::Learn => "learn",
+    };
+    if let Some(art) = crate::art::ui(&format!("icon-{name}"), size) {
+        return img(art).size(u(size)).when(color == th().faint, |d| d.opacity(0.4));
+    }
     // The pixel theme has no Learn sprite: it uses the drawn icon.
     if crate::pixel_ui::active() && i != Icon::Learn {
         // Coloured sprites: a disabled entry is shown faded instead of greyed.

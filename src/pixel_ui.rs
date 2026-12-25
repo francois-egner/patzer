@@ -49,6 +49,11 @@ pub fn active() -> bool {
     crate::ui::pixel_sprites()
 }
 
+/// Whether there is a mascot to show: every painted theme has one, as does Pixel arcade.
+pub fn has_mascot() -> bool {
+    active() || crate::art::raw(&format!("ui/{}/mascot-idle", crate::ui::theme_id())).is_some()
+}
+
 #[derive(Clone, Copy)]
 pub enum Mood {
     Idle = 0,
@@ -96,6 +101,10 @@ pub fn badge(class: Class, size: f32) -> Arc<Image> {
 }
 
 pub fn mascot(mood: Mood, size: f32) -> Arc<Image> {
+    let name = ["idle", "thinking", "happy", "sad"][mood as usize];
+    if let Some(i) = crate::art::ui(&format!("mascot-{name}"), size) {
+        return i;
+    }
     sprite(1200 + mood as u32, MASCOT[mood as usize], size)
 }
 

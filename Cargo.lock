@@ -612,6 +612,7 @@ dependencies = [
  "dirs 7.0.0",
  "gpui",
  "gpui_platform",
+ "image",
  "resvg",
  "security-framework",
  "serde",

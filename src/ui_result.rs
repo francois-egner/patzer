@@ -18,10 +18,10 @@ pub(super) fn emblem(outcome: &str, size: f32) -> gpui::Div {
         ]
         .map(|png| Arc::new(Image::from_bytes(ImageFormat::Png, png.to_vec())))
     });
-    let (art, color, word) = match outcome {
-        "win" => (won, th().win, "WON"),
-        "draw" => (draw, th().draw, "DRAW"),
-        _ => (lost, th().loss, "LOST"),
+    let (art, name, color, word) = match outcome {
+        "win" => (won, "result-won", th().win, "WON"),
+        "draw" => (draw, "result-draw", th().draw, "DRAW"),
+        _ => (lost, "result-lost", th().loss, "LOST"),
     };
     let k = size / 56.0;
     div()
@@ -30,7 +30,7 @@ pub(super) fn emblem(outcome: &str, size: f32) -> gpui::Div {
         .flex()
         .flex_col()
         .items_center()
-        .child(img(art.clone()).size(u(size)))
+        .child(img(crate::art::ui(name, size).unwrap_or_else(|| art.clone())).size(u(size)))
         .child(
             div()
                 .text_size(u((11.0 * k).max(9.0)))

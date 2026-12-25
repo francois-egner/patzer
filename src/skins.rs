@@ -3,6 +3,7 @@
 //! Boards and pieces are drawn as SVG and rasterised by GPUI at the exact on-screen
 //! pixel size, so vector skins stay sharp and pixel skins keep hard edges.
 
+use crate::art;
 use gpui::{Hsla, Image, ImageFormat, rgba};
 use shakmaty::{Color, Role};
 use std::collections::HashMap;
@@ -92,6 +93,8 @@ enum Fill {
     Pattern(&'static str),
     /// An image as a data URL, drawn on every square of that colour.
     Image { url: String, sharp: bool },
+    /// A painted square texture from `art`.
+    Art(String),
 }
 
 /// How legal-move targets are marked.
@@ -121,6 +124,8 @@ enum Art {
     Pixel { white: Pal, black: Pal, arcade: bool },
     /// Imported pictures as data URLs, keyed like "wk". Missing ones use Night Hall pieces.
     Images { files: HashMap<String, String>, sharp: bool },
+    /// Painted pieces of the skin with this id, from `art`.
+    Painted(String),
 }
 
 #[derive(Clone)]
@@ -212,7 +217,25 @@ fn builtin(
     }
 }
 
+/// Swaps in painted squares and pieces wherever assets/gfx has a complete set.
+fn paint(mut k: Skin) -> Skin {
+    let key = |name: &str| format!("skins/{}/{name}", k.id);
+    if art::raw(&key("light")).is_some() && art::raw(&key("dark")).is_some() {
+        k.light = Fill::Art(key("light"));
+        k.dark = Fill::Art(key("dark"));
+    }
+    let all = ROLES.iter().all(|&r| ['w', 'b'].iter().all(|c| art::raw(&key(&format!("{c}{}", role_char(r)))).is_some()));
+    if all {
+        k.art = Art::Painted(k.id.clone());
+    }
+    k
+}
+
 fn builtins() -> Vec<Skin> {
+    drawn().into_iter().map(paint).collect()
+}
+
+fn drawn() -> Vec<Skin> {
     use Fill::{Color as C, Pattern as P};
     let arcade = |bytes: &[u8]| Fill::Image { url: data_url("image/png", bytes), sharp: true };
     vec![
@@ -646,6 +669,12 @@ pub fn board_svg(skin: &Skin, px: u32) -> String {
         r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 800" width="{px}" height="{px}"><defs>{DEFS}"#
     );
     for (id, f) in [("tl", &skin.light), ("td", &skin.dark)] {
+        if let Fill::Art(key) = f {
+            if let Some(png) = art::png_at(key, px.div_ceil(8)) {
+                let url = data_url("image/png", &png);
+                h += &format!(r#"<image id="{id}" href="{url}" width="100" height="100" preserveAspectRatio="none"/>"#);
+            }
+        }
         if let Fill::Image { url, sharp } = f {
             h += &format!(
                 r#"<image id="{id}" href="{url}" width="100" height="100" preserveAspectRatio="xMidYMid slice"{}/>"#,
@@ -667,7 +696,7 @@ pub fn board_svg(skin: &Skin, px: u32) -> String {
                 h += &match if light { &skin.light } else { &skin.dark } {
                     Fill::Color(c) => format!(r#"<rect x="{x}" y="{y}" width="100" height="100" fill="{c}"/>"#),
                     Fill::Pattern(p) => format!(r#"<rect x="{x}" y="{y}" width="100" height="100" fill="url(#{p})"/>"#),
-                    Fill::Image { .. } => {
+                    Fill::Image { .. } | Fill::Art(_) => {
                         format!(r##"<use href="#{}" x="{x}" y="{y}"/>"##, if light { "tl" } else { "td" })
                     }
                 };
@@ -751,6 +780,13 @@ fn piece_body(skin: &Skin, white: bool, role: Role) -> String {
             )
         }
         Art::Pixel { white: w, black: b, arcade } => pixel_body(if white { w } else { b }, white, role, *arcade),
+        Art::Painted(id) => {
+            let key = format!("skins/{id}/{}{}", if white { 'w' } else { 'b' }, role_char(role));
+            match art::raw(&key) {
+                Some(png) => format!(r#"<image href="{}" width="100" height="100"/>"#, data_url("image/png", png)),
+                None => night_body(white, role),
+            }
+        }
         Art::Images { files, sharp } => {
             let key = format!("{}{}", if white { 'w' } else { 'b' }, role_char(role));
             match files.get(&key) {
@@ -809,6 +845,12 @@ pub fn board_image(skin: &Skin, size: f32) -> Arc<Image> {
 
 /// One piece for a `size`-pixel slot.
 pub fn piece_image(skin: &Skin, role: Role, color: Color, size: f32) -> Arc<Image> {
+    if let Art::Painted(id) = &skin.art {
+        let c = if color == Color::White { 'w' } else { 'b' };
+        if let Some(i) = art::sized(&format!("skins/{id}/{c}{}", role_char(role)), size) {
+            return i;
+        }
+    }
     let px = crate::badges::device_px(size);
     let k = 1 + role_index(role) as u8 + if color == Color::White { 0 } else { 6 };
     cached((skin.id.clone(), k, px), || piece_svg(skin, role, color, px))

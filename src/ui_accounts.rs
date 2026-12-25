@@ -474,7 +474,12 @@ impl ChessApp {
                 .flex_col()
                 .gap(u(18.))
                 .when(none, |d| {
-                    d.child(img(crate::skins::piece_image(&crate::skins::current(), Role::Knight, Color::White, 72.)).size(u(72.)))
+                    match crate::art::ui("welcome", 500.) {
+                        Some(art) => d.child(img(art).w(u(500.)).h(u(300.)).object_fit(gpui::ObjectFit::Contain)),
+                        None => d.child(
+                            img(crate::skins::piece_image(&crate::skins::current(), Role::Knight, Color::White, 72.)).size(u(72.)),
+                        ),
+                    }
                 })
                 .child(
                     div()

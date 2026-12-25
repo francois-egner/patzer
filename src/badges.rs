@@ -83,6 +83,9 @@ fn svg(class: Class, px: u32) -> String {
 
 /// The badge for `class`, drawn for a `size`-pixel-wide slot.
 pub fn image(class: Class, size: f32) -> Arc<Image> {
+    if let Some(i) = crate::art::ui(&format!("badge-{}", class.name().to_lowercase()), size) {
+        return i;
+    }
     if crate::pixel_ui::active() {
         return crate::pixel_ui::badge(class, size);
     }
