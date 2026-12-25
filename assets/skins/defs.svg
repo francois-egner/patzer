@@ -1,0 +1,48 @@
+<pattern id="stoneLight" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="#b9ad98"/><rect x="29.17" y="75.00" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="45.83" y="79.17" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="75.00" y="8.33" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="62.50" y="33.33" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="25.00" y="91.67" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="70.83" y="62.50" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="16.67" y="29.17" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="66.67" y="50.00" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="87.50" y="8.33" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="75.00" y="4.17" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="0.00" y="33.33" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="95.83" y="50.00" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="54.17" y="50.00" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="75.00" y="58.33" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="33.33" y="62.50" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="29.17" y="66.67" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="25.00" y="70.83" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="20.83" y="75.00" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="25.00" y="79.17" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="20.83" y="83.33" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="0" y="0" width="100" height="4.17" fill="#d8cfbd" opacity=".35"/><rect x="0" y="0" width="4.17" height="100" fill="#d8cfbd" opacity=".25"/><rect x="0" y="95.83" width="100" height="4.17" fill="#8d8270" opacity=".35"/></pattern>
+    <pattern id="stoneDark" width="200" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="#57524c"/><rect x="41.67" y="16.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="4.17" y="8.33" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="12.50" y="45.83" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="66.67" y="25.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="54.17" y="54.17" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="8.33" y="70.83" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="75.00" y="12.50" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="83.33" y="83.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="4.17" y="75.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="4.17" y="29.17" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="16.67" y="37.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="70.83" y="12.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="70.83" y="87.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="75.00" y="75.00" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="62.50" y="29.17" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="58.33" y="33.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="54.17" y="37.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="50.00" y="41.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="54.17" y="45.83" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="58.33" y="50.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="0" y="0" width="100" height="4.17" fill="#77716a" opacity=".35"/><rect x="0" y="0" width="4.17" height="100" fill="#77716a" opacity=".25"/><rect x="0" y="95.83" width="100" height="4.17" fill="#3a3632" opacity=".35"/><g transform="translate(100 0)"><rect width="100" height="100" fill="#55504a"/><rect x="58.33" y="70.83" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="58.33" y="58.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="75.00" y="25.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="66.67" y="62.50" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="20.83" y="12.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="16.67" y="8.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="91.67" y="83.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="50.00" y="58.33" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="79.17" y="83.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="0.00" y="66.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="4.17" y="25.00" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="79.17" y="0.00" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="41.67" y="58.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="25.00" y="66.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="54.17" y="79.17" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="50.00" y="83.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="45.83" y="87.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="50.00" y="91.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="54.17" y="95.83" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="58.33" y="100.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="0" y="0" width="100" height="4.17" fill="#77716a" opacity=".35"/><rect x="0" y="0" width="4.17" height="100" fill="#77716a" opacity=".25"/><rect x="0" y="95.83" width="100" height="4.17" fill="#3a3632" opacity=".35"/></g></pattern>
+    <linearGradient id="ww" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#b98447"/><stop offset=".42" stop-color="#f6e2b8"/>
+      <stop offset=".7" stop-color="#e2bd80"/><stop offset="1" stop-color="#a8733c"/>
+    </linearGradient>
+    <linearGradient id="wb" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#140c07"/><stop offset=".42" stop-color="#6e4c35"/>
+      <stop offset=".7" stop-color="#3a271a"/><stop offset="1" stop-color="#0f0905"/>
+    </linearGradient>
+    <pattern id="grainLight" patternUnits="userSpaceOnUse" width="400" height="60">
+      <rect width="400" height="60" fill="#e8c992"/>
+      <path d="M0 12 C80 6 160 18 240 10 S360 14 400 9" stroke="#d8b173" stroke-width="3" fill="none"/>
+      <path d="M0 34 C100 40 180 28 260 36 S360 30 400 35" stroke="#dcb87c" stroke-width="2" fill="none"/>
+      <path d="M0 50 C90 46 190 56 280 49 S370 52 400 50" stroke="#d6ad6c" stroke-width="2.5" fill="none"/>
+    </pattern>
+    <pattern id="grainDark" patternUnits="userSpaceOnUse" width="400" height="56">
+      <rect width="400" height="56" fill="#8c5b36"/>
+      <path d="M0 10 C90 4 170 16 250 9 S350 13 400 8" stroke="#7a4c2b" stroke-width="3" fill="none"/>
+      <path d="M0 30 C100 36 190 24 270 32 S360 27 400 31" stroke="#9a6943" stroke-width="2" fill="none"/>
+      <path d="M0 47 C80 43 200 52 290 45 S370 48 400 46" stroke="#744628" stroke-width="2.5" fill="none"/>
+    </pattern>
+    <radialGradient id="mw" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfc8bb"/>
+    </radialGradient>
+    <radialGradient id="mb" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#71857e"/><stop offset="1" stop-color="#18211f"/>
+    </radialGradient>
+    <pattern id="marbleLight" patternUnits="userSpaceOnUse" width="520" height="520">
+      <rect width="520" height="520" fill="#ebe7df"/>
+      <path d="M-10 80 C90 120 140 60 230 140 S380 120 530 220" stroke="#cdc6b8" stroke-width="3" fill="none"/>
+      <path d="M40 300 C120 260 200 380 300 330 S440 400 530 360" stroke="#d6d0c4" stroke-width="2" fill="none"/>
+      <path d="M150 0 C170 90 120 160 190 260 S160 420 230 520" stroke="#ddd8cd" stroke-width="1.5" fill="none"/>
+    </pattern>
+    <pattern id="marbleDark" patternUnits="userSpaceOnUse" width="520" height="520">
+      <rect width="520" height="520" fill="#5d6f69"/>
+      <path d="M-10 60 C100 110 160 40 250 120 S390 90 530 200" stroke="#7d918a" stroke-width="3" fill="none"/>
+      <path d="M20 320 C110 270 210 390 310 340 S450 410 530 370" stroke="#6f837c" stroke-width="2" fill="none"/>
+      <path d="M330 0 C350 100 300 170 370 270 S330 430 400 520" stroke="#526560" stroke-width="2" fill="none"/>
+    </pattern>
+    <pattern id="hatchSquare" patternUnits="userSpaceOnUse" width="14" height="14" patternTransform="rotate(45)">
+      <rect width="14" height="14" fill="#e9ddc2"/>
+      <line x1="0" y1="0" x2="0" y2="14" stroke="#9a7a54" stroke-width="3"/>
+    </pattern>
+    <pattern id="hatchPiece" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(-35)">
+      <rect width="5" height="5" fill="#4b3c2e"/>
+      <line x1="0" y1="0" x2="0" y2="5" stroke="#1f1812" stroke-width="2.6"/>
+    </pattern>

@@ -1,0 +1,1267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chess Review: app redesign</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Pixelify+Sans:wght@400;500&family=Fraunces:ital,wght@0,500;1,500&display=swap">
+<style>
+  .looks { display: flex; gap: 8px; max-width: 1360px; width: 100%; align-items: center; }
+  .looks span { color: #c9ced8; font-size: 13px; margin-right: 4px; }
+  .looks button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 8px; color: #c9ced8; font-size: 13px; border: 1px solid #454b57; }
+  .looks button.on { background: #fff; color: #161a22; border-color: #fff; }
+  .look-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 8px; }
+  .look-card { padding: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 8px; }
+  .look-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .look-card .sw { height: 64px; display: flex; border: 1px solid rgba(0,0,0,.2); }
+  .look-card .sw i { flex: 1; }
+  .look-card p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  /* ----- Theme tokens ----- */
+  .window[data-theme="dark"] {
+    --canvas: #13161d; --side: #0f1218; --panel: #1a1e27; --raised: #232835; --line: #2a3040;
+    --text: #eef0f4; --muted: #8a93a6; --faint: #5d6678; --accent: #e3b34f; --accent-ink: #1d1505;
+    --accent-soft: rgba(227,179,79,.14); --shadow: 0 18px 50px rgba(0,0,0,.45);
+    --win: #5cc27a; --loss: #ef6b5f; --draw: #8a93a6;
+  }
+  .window[data-theme="light"] {
+    --canvas: #f3f4f6; --side: #e8eaef; --panel: #ffffff; --raised: #f0f2f5; --line: #e0e3e9;
+    --text: #161a22; --muted: #5f6878; --faint: #9aa2b1; --accent: #a8771b; --accent-ink: #ffffff;
+    --accent-soft: rgba(168,119,27,.12); --shadow: 0 14px 40px rgba(30,40,60,.16);
+    --win: #2f9a52; --loss: #d6453a; --draw: #6c7486;
+  }
+
+  /* ----- Window themes (data-look). Classic = the tokens above. ----- */
+  .window[data-look="pixel"][data-theme="dark"] {
+    --canvas: #1d1430; --side: #140d22; --panel: #2c1f45; --raised: #3a2a5a; --line: #0b0612;
+    --text: #f4e7c6; --muted: #a48fcf; --faint: #6f5a96; --accent: #e8a33c; --accent-ink: #1d1430;
+    --accent-soft: rgba(232,163,60,.2); --win: #6fd08c; --loss: #ef5b5b; --draw: #a48fcf; --px-drop: #0b0612;
+  }
+  .window[data-look="pixel"][data-theme="light"] {
+    --canvas: #efe3bf; --side: #e6d6aa; --panel: #fbf3dc; --raised: #e6d6aa; --line: #2b1d3a;
+    --text: #2b1d3a; --muted: #6b5888; --faint: #9d8ab8; --accent: #c0661f; --accent-ink: #fff8e6;
+    --accent-soft: rgba(192,102,31,.16); --win: #2f8a4a; --loss: #c8372d; --draw: #6b5888; --px-drop: #8f7bab;
+  }
+  .window[data-look="analog"][data-theme="light"] {
+    --canvas: #f4ecdc; --side: #ebdfc6; --panel: #fbf6ea; --raised: #efe4cc; --line: #d8c7a4;
+    --text: #2a2118; --muted: #7a6a52; --faint: #a8977a; --accent: #6b4426; --accent-ink: #fbf6ea;
+    --accent-soft: rgba(107,68,38,.1); --win: #3d6b35; --loss: #a8321f; --draw: #7a6a52; --pencil: #a8321f;
+  }
+  .window[data-look="analog"][data-theme="dark"] {
+    --canvas: #1f1812; --side: #191410; --panel: #2a2119; --raised: #352a20; --line: #45382a;
+    --text: #efe3cc; --muted: #b09d80; --faint: #7d6c55; --accent: #d29a5a; --accent-ink: #1f1812;
+    --accent-soft: rgba(210,154,90,.14); --win: #8fbf74; --loss: #e07a5f; --draw: #b09d80; --pencil: #e07a5f;
+  }
+  .window[data-look="swiss"][data-theme="light"] {
+    --canvas: #ffffff; --side: #f5f5f5; --panel: #ffffff; --raised: #f2f2f2; --line: #e5e5e5;
+    --text: #111111; --muted: #6e6e6e; --faint: #a6a6a6; --accent: #e63322; --accent-ink: #ffffff;
+    --accent-soft: rgba(230,51,34,.08); --win: #1f8a4c; --loss: #e63322; --draw: #6e6e6e;
+  }
+  .window[data-look="swiss"][data-theme="dark"] {
+    --canvas: #0e0e0e; --side: #0a0a0a; --panel: #151515; --raised: #1e1e1e; --line: #2a2a2a;
+    --text: #f2f2f2; --muted: #8c8c8c; --faint: #5a5a5a; --accent: #ff4433; --accent-ink: #ffffff;
+    --accent-soft: rgba(255,68,51,.12); --win: #3fbf73; --loss: #ff4433; --draw: #8c8c8c;
+  }
+
+  /* Pixel arcade: square everything, notched 3px frames with a hard drop, pixel fonts. */
+  .window[data-look="pixel"], .window[data-look="pixel"] * { border-radius: 0 !important; }
+  .window[data-look="pixel"] { font-family: "Pixelify Sans", ui-monospace, monospace; font-size: 15px; border: none; }
+  .window[data-look="pixel"] :is(.page-title, h1, h2, h3, .brand, .nav, .btn, .seg button, .chip, .tag, .pill, .clock, .acc b, .players-acc b, .quick .q b, .stat-row b, .tc b, .eyebrow, .opt-label, .side-label, kbd, .theme-toggle button) {
+    font-family: "Silkscreen", ui-monospace, monospace; font-weight: 400; letter-spacing: 0; }
+  .window[data-look="pixel"] .page-title { font-size: 26px; }
+  .window[data-look="pixel"] :is(.panel, .btn, .tc, .chip, .field, .drop, .seg) {
+    border: none; box-shadow: 0 -3px 0 var(--line), 0 3px 0 var(--line), -3px 0 0 var(--line), 3px 0 0 var(--line), 5px 6px 0 var(--px-drop); }
+  .window[data-look="pixel"] .btn:active { transform: translate(3px, 3px); box-shadow: 0 -3px 0 var(--line), 0 3px 0 var(--line), -3px 0 0 var(--line), 3px 0 0 var(--line); }
+  .window[data-look="pixel"] .btn.ghost { box-shadow: none; }
+  .window[data-look="pixel"] :is(.tc.on, .chip.on, .skin.on) { box-shadow: 0 -3px 0 var(--accent), 0 3px 0 var(--accent), -3px 0 0 var(--accent), 3px 0 0 var(--accent), 5px 6px 0 var(--px-drop); }
+  .window[data-look="pixel"] .sidebar { border-right: 3px solid var(--line); }
+  .window[data-look="pixel"] .topbar { border-bottom: 3px solid var(--line); }
+  .window[data-look="pixel"] .nav.on { background: var(--accent); color: var(--accent-ink); }
+  .window[data-look="pixel"] .nav.on svg { color: var(--accent-ink); }
+  .window[data-look="pixel"] .nav svg { image-rendering: pixelated; shape-rendering: crispEdges; }
+  .window[data-look="pixel"] :is(.grade, .mv .g) { box-shadow: 0 0 0 2px var(--line); font-family: "Silkscreen", monospace; }
+  .window[data-look="pixel"] .evalbar { box-shadow: 0 0 0 3px var(--line); }
+  .window[data-look="pixel"] .progress i { height: 9px; box-shadow: 0 0 0 2px var(--line); }
+  .window[data-look="pixel"] .sprite-slot { display: inline-block; width: 16px; height: 16px; background: repeating-conic-gradient(var(--faint) 0 25%, transparent 0 50%) 0 0/8px 8px; }
+
+  /* Analog scoresheet: paper, ruled lines, serif titles, walnut accent, red-pencil move numbers. */
+  .window[data-look="analog"] { font-family: "Avenir Next", "Helvetica Neue", sans-serif; }
+  .window[data-look="analog"] :is(.page-title, h1, h2, h3, .brand, .acc b, .players-acc b, .quick .q b, .stat-row b, .clock, .tc b) {
+    font-family: "Iowan Old Style", "Fraunces", Georgia, serif; font-weight: 500; letter-spacing: 0; }
+  .window[data-look="analog"] .page-title { font-size: 32px; font-style: italic; }
+  .window[data-look="analog"] :is(.panel, .btn, .tc, .chip, .field, .seg, .tag, .pill, .nav, .mv, .grow-row, .feedback, .slot) { border-radius: 3px !important; }
+  .window[data-look="analog"] .panel { box-shadow: 0 1px 0 var(--line), 0 0 0 1px var(--line); border-color: transparent; }
+  .window[data-look="analog"] .sidebar { border-right: 3px double var(--line); }
+  .window[data-look="analog"] .topbar { border-bottom: 3px double var(--line); }
+  .window[data-look="analog"] .nav.on { background: transparent; box-shadow: inset 3px 0 0 var(--accent); color: var(--text); }
+  .window[data-look="analog"] .nav.on svg { color: var(--accent); }
+  .window[data-look="analog"] .moves { background: repeating-linear-gradient(to bottom, transparent 0 30px, var(--line) 30px 31px); background-attachment: local; }
+  .window[data-look="analog"] .mrow { min-height: 31px; }
+  .window[data-look="analog"] .mrow .n { color: var(--pencil); font-family: "Iowan Old Style", Georgia, serif; font-style: italic; border-right: 1px solid var(--pencil); }
+  .window[data-look="analog"] .mv { font-family: "Iowan Old Style", Georgia, serif; font-size: 15px; font-weight: 500; }
+  .window[data-look="analog"] :is(.eyebrow, .opt-label, .side-label) { font-variant: small-caps; letter-spacing: .06em; font-size: 13px; }
+  .window[data-look="analog"] .btn.primary { box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); }
+
+  /* Minimal Swiss: one sans, big tight titles, hairline rules instead of boxes, one red accent, lots of air. */
+  .window[data-look="swiss"] { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; border: none; }
+  .window[data-look="swiss"] :is(.panel, .btn, .tc, .chip, .field, .seg, .seg button, .tag, .nav, .mv, .grow-row, .feedback, .slot, .clock, .drop) { border-radius: 2px !important; }
+  .window[data-look="swiss"] .scroll { padding: 40px 48px; }
+  .window[data-look="swiss"] .page-title { font-size: 44px; font-weight: 700; letter-spacing: -.035em; line-height: 1.05; margin-bottom: 8px; }
+  .window[data-look="swiss"] :is(h2, h3, .brand) { font-weight: 700; letter-spacing: -.02em; }
+  .window[data-look="swiss"] :is(.acc b, .players-acc b, .quick .q b, .stat-row b) { font-weight: 700; letter-spacing: -.04em; }
+  .window[data-look="swiss"] .panel { border: none; border-top: 2px solid var(--text); background: transparent; }
+  .window[data-look="swiss"] :is(.sidebar, .topbar) { border-color: transparent; }
+  .window[data-look="swiss"] .sidebar { box-shadow: inset -1px 0 0 var(--line); }
+  .window[data-look="swiss"] .nav.on { background: transparent; color: var(--text); font-weight: 700; }
+  .window[data-look="swiss"] .nav.on::after { content: ""; width: 8px; height: 8px; background: var(--accent); margin-left: auto; }
+  .window[data-look="swiss"] .nav.on svg { color: var(--text); }
+  .window[data-look="swiss"] .btn { border-color: var(--text); }
+  .window[data-look="swiss"] .btn.primary { border-color: transparent; }
+  .window[data-look="swiss"] .btn.ghost { border-color: transparent; }
+  .window[data-look="swiss"] :is(.eyebrow, .opt-label, .side-label) { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; font-weight: 700; }
+  .window[data-look="swiss"] .mv.on { background: transparent; box-shadow: inset 0 -2px 0 var(--accent); }
+  .window[data-look="swiss"] :is(.grade, .mv .g, .avatar) { border-radius: 0 !important; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #2a2e36; font: 14px/1.45 -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  .stage { padding: 36px 24px 40px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .stage > .note { color: #c9ced8; max-width: 1360px; width: 100%; margin: 0; font-size: 13px; }
+  .stage > .note b { color: #fff; }
+
+  .window { width: 1360px; height: 860px; border-radius: 12px; overflow: hidden; display: flex;
+            background: var(--canvas); color: var(--text); box-shadow: 0 30px 80px rgba(0,0,0,.5);
+            border: 1px solid rgba(255,255,255,.08); }
+
+  /* ----- Sidebar ----- */
+  .sidebar { width: 212px; flex-shrink: 0; background: var(--side); border-right: 1px solid var(--line);
+             display: flex; flex-direction: column; padding: 14px 12px; gap: 4px; }
+  .lights { display: flex; gap: 8px; padding: 2px 6px 22px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+  .brand svg { width: 26px; height: 26px; }
+  .nav { display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 8px; color: var(--muted);
+         cursor: pointer; font-weight: 500; user-select: none; }
+  .nav svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .nav:hover { background: var(--raised); color: var(--text); }
+  .nav.on { background: var(--accent-soft); color: var(--text); }
+  .nav.on svg { color: var(--accent); }
+  .nav .count { margin-left: auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .side-label { font-size: 12px; color: var(--faint); padding: 18px 10px 6px; font-weight: 600; }
+  .grow { flex: 1; }
+  .account { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; font-size: 13px; }
+  .account .site { color: var(--faint); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .theme-toggle { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; background: var(--raised);
+                  border-radius: 8px; padding: 3px; }
+  .theme-toggle button { all: unset; text-align: center; padding: 5px 0; border-radius: 6px; font-size: 12px;
+                         font-weight: 600; color: var(--muted); cursor: pointer; }
+  .theme-toggle button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+
+  /* ----- Content ----- */
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .topbar { height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 26px;
+            border-bottom: 1px solid var(--line); }
+  .topbar h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
+  .topbar .sub { color: var(--muted); font-size: 13px; }
+  .scroll { flex: 1; overflow: auto; padding: 26px; }
+  .page-title { font-size: 28px; font-weight: 700; letter-spacing: -.025em; margin: 0 0 4px; }
+  .page-sub { color: var(--muted); margin: 0 0 24px; }
+
+  .btn { all: unset; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px;
+         padding: 0 14px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer;
+         border: 1px solid var(--line); color: var(--text); background: var(--panel); white-space: nowrap; }
+  .btn:hover { background: var(--raised); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn.big { height: 44px; font-size: 14px; padding: 0 20px; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .btn.ghost:hover { color: var(--text); background: var(--raised); }
+  kbd { font: 600 11px -apple-system, sans-serif; color: var(--muted); border: 1px solid var(--line); border-bottom-width: 2px;
+        border-radius: 5px; padding: 1px 6px; background: var(--panel); }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .seg { display: inline-flex; background: var(--raised); border-radius: 9px; padding: 3px; gap: 2px; }
+  .seg button { all: unset; padding: 6px 13px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .seg button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+  .pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 650; }
+  .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; font-size: 11px;
+         font-weight: 650; background: var(--raised); color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .board { display: block; border-radius: 6px; }
+  .board.pixel { border-radius: 0; }
+
+  /* ----- Home ----- */
+  .home-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
+  .feature { display: flex; gap: 20px; padding: 18px; }
+  .feature .info { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .eyebrow { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .feature h3 { margin: 0; font-size: 19px; letter-spacing: -.015em; }
+  .acc-row { display: flex; gap: 22px; margin-top: 2px; }
+  .acc { display: flex; flex-direction: column; }
+  .acc b { font-size: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .acc span { font-size: 12px; color: var(--muted); }
+  .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 18px; }
+  .quick .q { padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+  .quick .q:hover { border-color: var(--accent); }
+  .quick .q b { font-size: 20px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .quick .q span { color: var(--muted); font-size: 12.5px; }
+  .section-head { display: flex; align-items: baseline; gap: 10px; margin: 28px 0 10px; }
+  .section-head h2 { font-size: 16px; margin: 0; letter-spacing: -.01em; }
+  .section-head a { margin-left: auto; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .games { display: flex; flex-direction: column; }
+  .grow-row { display: grid; grid-template-columns: 64px 1.6fr 1fr 90px 90px 92px; align-items: center; gap: 12px;
+              padding: 10px 14px; border-radius: 9px; cursor: pointer; }
+  .grow-row:hover { background: var(--raised); }
+  .grow-row + .grow-row { border-top: 1px solid var(--line); }
+  .grow-row:hover + .grow-row { border-top-color: transparent; }
+  .opp { display: flex; align-items: center; gap: 10px; font-weight: 600; min-width: 0; }
+  .opp small { color: var(--muted); font-weight: 500; }
+  .avatar { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+            font-weight: 700; flex-shrink: 0; }
+  .muted { color: var(--muted); }
+  .right { text-align: right; }
+
+  /* ----- Board screens ----- */
+  .arena { flex: 1; display: flex; gap: 26px; padding: 22px 26px; min-height: 0; justify-content: center; }
+  .board-col { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+  .player { display: flex; align-items: center; gap: 10px; height: 40px; }
+  .player .name { font-weight: 650; }
+  .player .rating { color: var(--muted); font-size: 13px; }
+  .player .you { font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 99px; }
+  .clock { margin-left: auto; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+           padding: 4px 14px; border-radius: 9px; background: var(--raised); color: var(--muted); min-width: 104px; text-align: right; }
+  .clock.run { background: var(--text); color: var(--canvas); }
+  .board-row { display: flex; gap: 10px; }
+  .evalbar { width: 12px; border-radius: 6px; overflow: hidden; background: #0b0e14; position: relative; flex-shrink: 0; }
+  .evalbar i { position: absolute; left: 0; right: 0; bottom: 0; background: #f1ede4; transition: height .35s; }
+  .side { width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+
+  /* Review */
+  .players-acc { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 16px; gap: 10px; }
+  .players-acc .who { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .players-acc b { font-size: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .coach { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .coach .head { display: flex; align-items: center; gap: 10px; }
+  .grade { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+           font-weight: 800; font-size: 13px; flex-shrink: 0; }
+  .coach .head b { font-size: 16px; }
+  .coach .head .ev { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 13px;
+                     padding: 2px 8px; border-radius: 6px; background: var(--raised); }
+  .coach p { margin: 0; color: var(--text); line-height: 1.55; }
+  .coach .actions { display: flex; gap: 8px; }
+  .moves { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
+  .mrow { display: grid; grid-template-columns: 34px 1fr 1fr; align-items: center; }
+  .mrow .n { color: var(--faint); font-size: 12.5px; padding-left: 8px; font-variant-numeric: tabular-nums; }
+  .mv { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 7px; cursor: pointer; font-weight: 550; }
+  .mv:hover { background: var(--raised); }
+  .mv.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+  .mv .g { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+           font-size: 9px; font-weight: 800; }
+  .graph { cursor: pointer; display: block; }
+  .navbar { display: flex; align-items: center; gap: 6px; }
+  .navbar .btn { width: 40px; padding: 0; font-size: 16px; }
+  .hints { display: flex; gap: 14px; color: var(--muted); font-size: 12px; align-items: center; margin-left: auto; }
+  .hints span { display: inline-flex; gap: 5px; align-items: center; }
+  .counts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 14px; }
+
+  /* Play */
+  .status { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .status h3 { margin: 0; font-size: 20px; letter-spacing: -.015em; }
+  .opt-label { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 7px; }
+  .tc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tc { padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); cursor: pointer; display: flex; flex-direction: column; }
+  .tc b { font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .tc span { font-size: 12px; color: var(--muted); }
+  .tc.on { border-color: var(--accent); background: var(--accent-soft); }
+  .tc.off { opacity: .35; cursor: not-allowed; }
+  .switch { width: 38px; height: 22px; border-radius: 99px; background: var(--raised); position: relative; cursor: pointer; border: 1px solid var(--line); }
+  .switch i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: .2s; }
+  .switch.on { background: var(--accent); border-color: transparent; }
+  .switch.on i { left: 18px; background: #fff; }
+  .challenge { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+
+  /* Puzzles */
+  .pz-themes { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { all: unset; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--line); font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--text); }
+  .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+  .progress { display: flex; gap: 6px; }
+  .progress i { flex: 1; height: 6px; border-radius: 3px; background: var(--raised); }
+  .progress i.done { background: var(--win); }
+  .feedback { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; font-weight: 600; }
+  .feedback.ok { background: rgba(92,194,122,.14); color: var(--win); }
+  .feedback.bad { background: rgba(239,107,95,.14); color: var(--loss); }
+  .feedback.idle { background: var(--raised); color: var(--muted); font-weight: 500; }
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .stat-row div { padding: 12px 16px; display: flex; flex-direction: column; }
+  .stat-row div + div { border-left: 1px solid var(--line); }
+  .stat-row b { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .stat-row span { font-size: 12px; color: var(--muted); }
+
+  /* Appearance */
+  .skins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .import { display: grid; grid-template-columns: 1fr 380px; gap: 22px; padding: 20px; }
+  .drops { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .drop { border: 1.5px dashed var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .h { display: flex; align-items: center; gap: 10px; }
+  .drop .h b { font-size: 14px; }
+  .drop .h .st { margin-left: auto; font-size: 12.5px; font-weight: 600; }
+  .drop p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .slot { aspect-ratio: 1; border-radius: 8px; background: var(--raised); display: grid; place-items: center; position: relative; overflow: hidden; }
+  .slot img { width: 86%; height: 86%; object-fit: contain; }
+  .slot span { color: var(--faint); font-size: 11px; font-weight: 700; }
+  .slot.missing { box-shadow: inset 0 0 0 1.5px var(--loss); }
+  .tiles { display: flex; gap: 8px; }
+  .tiles div { width: 64px; height: 64px; border-radius: 8px; background: var(--raised) center/cover; display: grid; place-items: center; color: var(--faint); font-size: 11px; font-weight: 700; }
+  .field { all: unset; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--text); width: 100%; box-sizing: border-box; }
+  .field:focus { border-color: var(--accent); }
+  .skin { padding: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 10px; }
+  .skin.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .skin .meta { display: flex; align-items: center; justify-content: space-between; }
+  .skin b { font-size: 14px; }
+  .setting { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+  .setting + .setting { border-top: 1px solid var(--line); }
+  .setting .txt { flex: 1; }
+  .setting .txt div:last-child { color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <p class="note"><b>Redesign mockup.</b> Click through the sidebar. Everything here works for real in the mockup:
+    step through the review with ← →, drag or click pieces, solve the puzzle (Black to move), switch Dark and Light at the bottom left,
+    and pick a board skin under Appearance; it changes every board.</p>
+  <div class="looks" id="looks"><span>Window theme:</span></div>
+  <div class="window" id="win" data-theme="dark" data-look="classic">
+    <aside class="sidebar">
+      <div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+      <div class="brand">
+        <svg viewBox="0 0 26 26"><rect width="26" height="26" rx="7" fill="var(--accent)"/><path d="M8 20 C8 15 12 14 11.5 11 L8.5 13 L6.5 11 L9.5 6.5 L10.3 3.5 L13 5.5 C18 6 20.5 11 19.5 20 Z" fill="var(--accent-ink)"/></svg>
+        Chess Review
+      </div>
+      <div class="nav" data-screen="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11 12 4.5 20 11v8.5h-5.5v-5h-5v5H4z"/></svg>Home</div>
+      <div class="nav" data-screen="games"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Games<span class="count">67</span></div>
+      <div class="nav" data-screen="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17 9 11l4 3.5 7.5-8"/><path d="M15 6.5h5.5V12"/></svg>Review</div>
+      <div class="nav" data-screen="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M10 3h4M18.5 6.5l1.5-1.5"/></svg>Play</div>
+      <div class="nav" data-screen="puzzles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 5h4.2a2.3 2.3 0 1 1 4.6 0H18v4.2a2.3 2.3 0 1 1 0 4.6V19h-4.2a2.3 2.3 0 1 0-4.6 0H5v-4.2a2.3 2.3 0 1 0 0-4.6z"/></svg>Puzzles</div>
+      <div class="nav" data-screen="appearance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-1 1.2-2-.7-1.3.2-2.7 1.7-2.7h2.1a3.5 3.5 0 0 0 3.5-3.5C20.5 7.2 16.7 3.5 12 3.5z"/><circle cx="8" cy="11" r="1.2" fill="currentColor"/><circle cx="11.5" cy="7.5" r="1.2" fill="currentColor"/><circle cx="16" cy="9" r="1.2" fill="currentColor"/></svg>Appearance</div>
+      <div class="grow"></div>
+      <div class="side-label">Accounts</div>
+      <div class="account"><span class="dot" style="background:var(--muted)"></span><div><div>TheWalkingFat</div><div class="site">chess.com · games only</div></div></div>
+      <div class="account"><span class="dot" style="background:var(--win)"></span><div><div>TheWalkingFat</div><div class="site">Lichess · signed in</div></div></div>
+      <div class="theme-toggle"><button data-theme="dark" class="on">Dark</button><button data-theme="light">Light</button></div>
+    </aside>
+    <section class="content" id="content"></section>
+  </div>
+</div>
+
+<script>
+// Board and piece skins shared by the mockup pages.
+
+// ---------------------------------------------------------------------------
+// Piece shapes (100 x 100 box). {d} is the detail colour.
+// ---------------------------------------------------------------------------
+
+// Today's app pieces.
+const CLASSIC = {
+  base: '<rect x="22" y="79" width="56" height="11" rx="4"/>',
+  p: '<path d="M41 50 Q45 66 30 79 H70 Q55 66 59 50 Z"/><ellipse cx="50" cy="49" rx="17" ry="5"/><circle cx="50" cy="31" r="14"/>',
+  r: '<path d="M35 38 H65 L69 79 H31 Z"/><path d="M27 16 H38 V24 H45 V16 H55 V24 H62 V16 H73 V38 H27 Z"/>',
+  b: '<path d="M42 56 Q45 68 30 79 H70 Q55 68 58 56 Z"/><ellipse cx="50" cy="54" rx="16" ry="5"/><path d="M50 14 C66 28 68 42 59 52 H41 C32 42 34 28 50 14 Z"/><circle cx="50" cy="11" r="4.5"/><path d="M55 25 L46 38" fill="none" stroke="{d}" stroke-width="3.5"/>',
+  n: '<path d="M33 79 C33 63 47 57 44 45 L33 52 L23 45 L34 27 L37 11 L48 20 C68 22 76 46 71 79 Z"/><circle cx="41" cy="31" r="3" fill="{d}" stroke="none"/><path d="M55 28 C62 36 65 48 64 60" fill="none" stroke="{d}" stroke-width="3"/>',
+  q: '<path d="M35 62 H65 L70 79 H30 Z"/><path d="M22 30 L34 61 H66 L78 30 L63 47 L50 22 L37 47 Z"/><circle cx="22" cy="27" r="5"/><circle cx="50" cy="18" r="5"/><circle cx="78" cy="27" r="5"/>',
+  k: '<path d="M36 62 H64 L70 79 H30 Z"/><path d="M47 7 H53 V13 H59 V19 H53 V28 H47 V19 H41 V13 H47 Z"/><path d="M28 36 Q50 22 72 36 L65 61 H35 Z"/><path d="M50 34 V55" fill="none" stroke="{d}" stroke-width="3"/>',
+};
+
+// Lathe-turned pieces with collars, for the wooden set.
+const TURNED = {
+  base: '<rect x="30" y="73" width="40" height="7" rx="3.5"/><path d="M23 91 Q23 80 34 80 H66 Q77 80 77 91 Z"/>',
+  p: '<path d="M41 46 Q44 63 34 73 H66 Q56 63 59 46 Z"/><ellipse cx="50" cy="45" rx="13" ry="4"/><circle cx="50" cy="29" r="12"/>',
+  r: '<path d="M36 34 H64 L61 73 H39 Z"/><path d="M31 14 H40 V20 H46 V14 H54 V20 H60 V14 H69 V30 Q69 34 64 34 H36 Q31 34 31 30 Z"/><path d="M41 52 H59" fill="none" stroke="{d}" stroke-width="2.5"/>',
+  b: '<path d="M43 54 Q45 65 35 73 H65 Q55 65 57 54 Z"/><ellipse cx="50" cy="53" rx="14" ry="4"/><path d="M50 15 C63 25 66 38 58 50 H42 C34 38 37 25 50 15 Z"/><circle cx="50" cy="11" r="4"/><path d="M54 26 L47 37" fill="none" stroke="{d}" stroke-width="3"/>',
+  n: '<path d="M36 73 C34 62 44 56 43 48 C37 51 31 55 27 51 C23 47 26 41 32 37 C38 31 40 21 46 13 L51 20 C65 20 75 36 72 56 L68 73 Z"/><circle cx="41" cy="31" r="2.6" fill="{d}" stroke="none"/><path d="M53 24 C63 30 67 42 66 56" fill="none" stroke="{d}" stroke-width="2.5"/>',
+  q: '<path d="M39 50 Q44 63 34 73 H66 Q56 63 61 50 Z"/><ellipse cx="50" cy="49" rx="15" ry="4"/><path d="M29 24 L37 48 H63 L71 24 L60 36 L50 18 L40 36 Z"/><circle cx="29" cy="22" r="4"/><circle cx="50" cy="15" r="4"/><circle cx="71" cy="22" r="4"/>',
+  k: '<path d="M39 52 Q44 63 34 73 H66 Q56 63 61 52 Z"/><ellipse cx="50" cy="51" rx="15" ry="4"/><path d="M33 30 Q50 21 67 30 L61 49 H39 Z"/><path d="M47 5 H53 V10 H58 V16 H53 V24 H47 V16 H42 V10 H47 Z"/>',
+};
+
+// Flat shapes: a circle, a square, a triangle... Colour accents mark each piece type.
+const RED = '#d8432c', YEL = '#e8b628', BLU = '#2d5fa8';
+const BAUHAUS = {
+  base: '<rect x="22" y="80" width="56" height="8"/>',
+  p: '<circle cx="50" cy="48" r="17"/>',
+  r: `<rect x="30" y="24" width="40" height="52"/><rect x="30" y="38" width="40" height="9" fill="${YEL}"/>`,
+  b: `<path d="M50 14 L76 76 H24 Z"/><circle cx="50" cy="56" r="7" fill="${RED}" stroke="none"/>`,
+  n: `<path d="M27 76 V24 A52 52 0 0 1 79 76 Z"/><circle cx="42" cy="44" r="7" fill="${BLU}" stroke="none"/>`,
+  q: `<path d="M29 76 L50 36 L71 76 Z"/><circle cx="50" cy="25" r="13"/><circle cx="50" cy="25" r="5.5" fill="${RED}" stroke="none"/>`,
+  k: `<rect x="32" y="36" width="36" height="40"/><path d="M44 6 H56 V14 H64 V26 H56 V34 H44 V26 H36 V14 H44 Z"/><rect x="44" y="50" width="12" height="12" fill="${YEL}" stroke="none"/>`,
+};
+
+// Pixel pieces: 32 x 32 sprites cut from an AI-generated sheet (mockups/pieces/arcade-ai-palette).
+// Each cell names a palette slot: o outline, h highlight, f base, s shade, a accent. '.' is empty.
+const PIXEL_SPRITES = {"wk":["................................","...............oo...............","..............oaao..............",".............oaaaao.............",".............oossoo.............","..............oaao..............","............ooossooo............","...........ohhhhfffso...........","...........ofhffffsso...........","...........offffffsso...........","............offffsso............",".............osssso.............",".............ohffso.............","............osssssso............","...........ofhhffssso...........","............oooooooo............",".............osssso.............",".............offfso.............",".............offfso.............",".............ohffso.............",".............ohffso.............","............ofhffsso............","............offfffso............","...........osssssssso...........","..........ofhhhffffsso..........",".........offffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "wq":["................................","................................","...............oo...............","..............ohfo..............","..............osso..............",".............offfso.............","..........oooffssssooo..........","..........ofhssffssfso..........","...........ofhhffffso...........","...........offffffsso...........","............offffsso............","............osssssso............",".............ohffso.............","............osssssso............","...........ofhhffssso...........","............oooooooo............",".............osssso.............",".............offfso.............",".............offfso.............",".............ohffso.............",".............ohffso.............","............ofhffsso............","............offfffso............","...........osssssssso...........","..........ofhhhffffsso..........",".........offffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "wr":["................................","................................","................................","................................","................................","................................","................................","..........ooo.oooo.ooo..........","..........oho.offo.oso..........","..........ofsooffoosso..........","..........ofhffffffsso..........","..........ofhfffffssso..........","...........osssssssso...........","...........offfffssso...........","............osssssso............","............offffsso............","............ofhffsso............","............ofhffsso............","............ofhffsso............","............ofhffsso............","............ofhffsso............","...........ofhhfffsso...........","...........ofhffffsso...........","..........osssssssssso..........","..........ofhhhffffsso..........",".........offffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "wb":["................................","................................","................................","...............oo...............","..............ohfo..............","..............osso..............","..............ofso..............",".............ohffso.............","............ohhffoso............","...........ofhffoffso...........","...........offffsffso...........","...........offffffsso...........","............offffsso............",".............osssso.............",".............ohffso.............","............osssssso............","...........ofhhfffsso...........","............oossssoo............",".............osssso.............",".............offfso.............",".............ohffso.............","............ohhffsso............","............offfffso............","...........osssssssso...........","..........ofhhhffffsso..........",".........offffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "wn":["................................","................................","................................","................................","...............oo...............","............oooofooo............","............ofsoffsfo...........","............ossfsfssfo..........","............ohhffffssfo.........","...........ohssfffffssfo........","..........ohfsffffffssfo........","........oohffffffsffsssfo.......",".......ohhfffffffsffsssfo.......",".......ofsfffsffssffsssso.......",".......offsfoooossffsssfo.......","........osso..ossfffsssso.......",".........oo...osfffssssfo.......",".............ofhfffsssfo........","............ofhffffsssfo........","...........ofhhfffsssfo.........","..........offhffffssssfo........","..........offhffffsssssfo.......","..........offffffssssooo........","...........ossssssssoo..........","..........ofhhhffffsso..........",".........osfffffsssssoo.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "wp":["................................","................................","................................","................................","................................","................................","................................","................................","..............oooo..............",".............offfso.............","............ofhhffso............","............ofhfffso............","............offfffso............","............osfffsso............",".............osssso.............","............ooossooo............","...........ofhhfffsso...........","............oossssoo............",".............osssso.............",".............offfso.............",".............ohffso.............","............ofhffsso............","............offfffso............","...........osssssssso...........","..........ofhhhffffsso..........",".........offffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "bk":["................................","...............oo...............","..............oaao..............",".............oaaaao.............",".............oofaoo.............","..............oaao..............","............ooossooo............","...........ohhhhfffso...........","...........ofhffffsso...........","...........offffffsso...........","............offffsso............",".............osssso.............",".............ohffso.............","............osssssso............","...........ofhhffssso...........","............oooooooo............",".............osssso.............",".............offfso.............",".............offfso.............",".............ohffso.............",".............ohffso.............","............ohhffsso............","............offfffso............","...........ossssssooo...........","..........ofhhhffffsso..........",".........offffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "bq":["................................","................................","...............oo...............","..............ohfo..............","..............osso..............",".............offfso.............","..........oooffoossooo..........","..........ohhooffoohso..........","...........ofhhffffso...........","...........offffffsso...........","............offffsso............","............osssssoo............",".............ohffso.............","............osssssso............","...........ofhhffssso...........","............oooooooo............",".............osssso.............",".............offfso.............",".............offfso.............",".............ohffso.............",".............ohffso.............","............ohhffsso............","............offfffso............","...........osssssoooo...........","..........ofhhhffffsso..........",".........offffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "br":["................................","................................","................................","................................","................................","................................","................................","..........ooo.oooo.ooo..........","..........oho.offo.oso..........","..........ofsooffoosso..........","..........ofhffffffsso..........","..........ofhfffffssso..........","...........osssssoooo...........","...........ohhfffssso...........","............ossssooo............","............offffsso............","............ofhffsso............","............ofhffsso............","............ofhffsso............","............ofhffsso............","............ofhffsso............","...........ofhhfffsso...........","...........ofhffffsso...........","..........ossssssoooso..........","..........ofhhhffffsso..........",".........offffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "bb":["................................","................................","................................","...............oo...............","..............ohfo..............","..............osso..............","..............ofso..............",".............ohffso.............","............ohhffoso............","...........ofhffoffso...........","...........offffoffso...........","...........offffffsso...........","............offffsso............",".............osssso.............",".............ohffso.............","............ossssoso............","...........ofhhfffsso...........","............oooooooo............",".............osssso.............",".............offfso.............",".............ohffso.............","............ohhffsso............","............offfffso............","...........osssssoooo...........","..........ofhhhffffsso..........",".........osfffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "bn":["................................","................................","................................","................................","...............oo...............","............oooohooo............","............ofsoffsfo...........","............osofsfosfo..........","............ohhffffssfo.........","...........ohssfffffosfo........","..........ohfsffffffsofo........","........oohffffffsffsssfo.......",".......ohhfffffffsffsssfo.......",".......ofofffsffsoffssoso.......",".......offsfooooosffssofo.......","........osso..ossfffssoso.......",".........oo...osfffssosfo.......",".............ofhfffssofo........","............ofhffffsosfo........","...........ofhhfffssoso.........","..........offhffffssosfo........","..........offhffffsssosfo.......","..........offffffssssooo........","...........ossssoooooo..........","..........ofhhhffffsso..........",".........osfffffsssssoo.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"],
+  "bp":["................................","................................","................................","................................","................................","................................","................................","................................","..............oooo..............",".............offfso.............","............ofhhffso............","............ofhfffso............","............offfffso............","............osfffsso............",".............osssso.............","............ooossooo............","...........ofhhfffsso...........","............oooooooo............",".............osssso.............",".............offfso.............",".............ohffso.............","............ofhffsso............","............offfffso............","...........osssssoooo...........","..........ofhhhffffsso..........",".........osfffffsssssso.........","........offhhhhfffffssso........","........offffffffffsssso........",".........osssssssssssso.........","........offffffffffsssso........","........oooooooooooooooo........","................................"]};
+
+/** Draws a sprite in a skin's colours; white and black each have their own palette. */
+function pixelPiece(pal, side) {
+  const cache = {};
+  return role => cache[role] ??= (() => {
+    const rows = PIXEL_SPRITES[side + role], u = 100 / 32;
+    let h = '<g shape-rendering="crispEdges">';
+    rows.forEach((row, y) => {
+      // Merge runs of the same colour into one rectangle to keep the SVG small.
+      for (let x = 0; x < 32;) {
+        const c = row[x]; let e = x + 1;
+        while (e < 32 && row[e] === c) e++;
+        if (c !== '.') h += `<rect x="${(x * u).toFixed(2)}" y="${(y * u).toFixed(2)}" width="${((e - x) * u + .05).toFixed(2)}" height="${(u + .05).toFixed(2)}" fill="${pal[c] || pal.f}"/>`;
+        x = e;
+      }
+    });
+    return h + '</g>';
+  })();
+}
+
+/** Pieces from image files the user imported. */
+function imagePiece(images) {
+  return (role, white) => {
+    const src = images[(white ? 'w' : 'b') + role];
+    return src ? `<image href="${src}" x="2" y="2" width="96" height="96" preserveAspectRatio="xMidYMid meet"/>`
+               : `<rect x="30" y="30" width="40" height="40" rx="6" fill="none" stroke="#e5484d" stroke-width="3" stroke-dasharray="6 5"/>`;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Skins
+// ---------------------------------------------------------------------------
+
+function vector(set, fill, stroke, detail, sw) {
+  return role => `<g fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round">` +
+    set[role].replaceAll('{d}', detail) + set.base + '</g>';
+}
+
+// Ink: the outline is drawn twice, slightly offset, like a pen sketch.
+function ink(fill, detail) {
+  return role => {
+    const body = CLASSIC[role].replaceAll('{d}', detail) + CLASSIC.base;
+    return `<g fill="none" stroke="#2a2118" stroke-width="2" opacity=".4" transform="translate(1.3 1)" stroke-linejoin="round">${body}</g>` +
+      `<g fill="${fill}" stroke="#2a2118" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${body}</g>`;
+  };
+}
+
+const SKINS = [
+  {
+    id: 'night', name: 'Night Hall', tag: 'Today\'s look',
+    desc: 'The current design: ivory and steel-blue squares, clean ivory and navy pieces.',
+    light: '#ece5d3', dark: '#6584a8', coordLight: '#6584a8', coordDark: '#ece5d3',
+    last: 'rgba(230,180,80,.45)', sel: 'rgba(79,179,106,.55)', dot: 'rgba(19,32,47,.38)',
+    white: vector(CLASSIC, '#fbf7ec', '#1b2233', '#1b2233', 3.5),
+    black: vector(CLASSIC, '#232a3d', '#0b101c', '#c9d3e6', 3.5),
+  },
+  {
+    id: 'walnut', name: 'Walnut Club', tag: 'Wood',
+    desc: 'Maple and walnut squares with grain. Lathe-turned boxwood and ebony pieces with collars, lit from the left.',
+    light: 'url(#grainLight)', dark: 'url(#grainDark)', coordLight: '#8c5b36', coordDark: '#f0d6a6',
+    frame: '#3b2414', last: 'rgba(255,214,120,.5)', sel: 'rgba(255,240,180,.45)', dot: 'rgba(40,20,5,.35)',
+    white: vector(TURNED, 'url(#ww)', '#4a2f19', '#4a2f19', 3),
+    black: vector(TURNED, 'url(#wb)', '#080503', '#c9a27a', 3),
+  },
+  {
+    id: 'pixel', name: 'Pixel Arcade', tag: 'Pixel art',
+    desc: 'Cream and plum 32 × 32 pixel pieces with a gold cross, on bevelled sand and lavender stone tiles.',
+    light: '#e6d6aa', dark: '#8f7bab', coordLight: '#6b5888', coordDark: '#f2e6c4', pixel: true,
+    // Tiles cut from an AI-generated sheet (mockups/pieces/arcade-ai-board-v2).
+    tiles: { light: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAABQElEQVR4nO2aPWrEMBSEvwxuUkTgIr7/TXKKvcCmslMYXoptAykCCexiW/bqDdmvNFia0c8Y6flpfn/DlvF8EraM5xMga/VA9/Po8vmBIcIcYY4wR60FEPPUxsDzyyt7UPrBewYq2W4gSezqbou1vYFSt1gPQpijewZOMwOXHPvVbAnFssxIaiDmaWFmyFo9NwzEPDUJ/lij/teBpnnqx/d4re33qoHkA59rD8RW9SkMRIX69gaiTn17A/U0NlCqs+4xA60R5ghzhDnCHGGOMEeYI8wR5ghzhDnCHGGO9m2u5iYmNr2rPAeU4nsrUYMcqzIrDOSsyvynJZQfYY5ISSwOj6QGSj/sU2K60crRFZCyV4npmsrSDweFbKwZly7hd6Cs6TTpHljOw0BrhDnCHGFO9+dPXssZGG3VA7JWD3wBNupgRgg4EfIAAAAASUVORK5CYII=',
+             dark: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAABJklEQVR4nO3ay23DMBCE4T8DXc3tOz2kD9djwQVQbsBAAuSQgx6kKXKMfEcdBA52lwLW/vj6vGJrvt2Frfl2B2R9emD6fbTkB4aEOWFOmBPmhDlhTowq5yXn5cUBUlw4V97KcCzAgB+7iVFFJO8Z2Gk7QIrL+a3/ygAD9v3hFmqaIe+4K0efgVyRYXK5bYauQE19DALEaokMAqw7L0Cjj4k4S6O7WJgT5oQ5YU6YE+aEOWFOmBPmhDlhTpgT5oQ5YU6YE+aEOfH2AXLd7nLltXvevLnLUOvVX+tdhugkIkWk+vJ2noGoztB/iOM7Q3GM/gGoa6chAvwoy1AYYJxf/jTUpjaOF6G8hdplwHQGyvwH6E2YE+aEuenPP3ktKzDbnh6Q9emBJ3cLWbXgvxtmAAAAAElFTkSuQmCC' },
+    frame: '#2b1d3a', last: 'rgba(242,193,78,.6)', sel: 'rgba(120,214,160,.6)', dot: '#2b1d3a',
+    white: pixelPiece({ o: '#2b1d3a', h: '#ffffff', f: '#f4e7c6', s: '#c9a978', a: '#e8a33c' }, 'w'),
+    black: pixelPiece({ o: '#110a1a', h: '#8a6fb8', f: '#4b3870', s: '#2c1f45', a: '#e8a33c' }, 'b'),
+  },
+  {
+    id: 'handheld', name: 'Handheld', tag: 'Pixel art',
+    desc: 'Four greens and nothing else, like an old pocket console screen. No gradients, no smoothing.',
+    light: '#c5d69a', dark: '#7d9858', coordLight: '#4d6a35', coordDark: '#dfe9bd', pixel: true,
+    frame: '#1d2b14', last: 'rgba(45,70,30,.35)', sel: 'rgba(240,250,210,.55)', dot: '#1d2b14',
+    white: pixelPiece({ o: '#1d2b14', h: '#f2f8dc', f: '#dfe9bd', s: '#9db570', a: '#f2f8dc' }, 'w'),
+    black: pixelPiece({ o: '#0f170a', h: '#5f7d40', f: '#3a5226', s: '#25371a', a: '#9db570' }, 'b'),
+  },
+  {
+    id: 'dungeon', name: 'Dungeon', tag: 'Pixel art',
+    desc: 'A 16-bit role-playing look: steel pieces with blue gems against iron pieces with ember red, on worn stone tiles.',
+    light: 'url(#stoneLight)', dark: 'url(#stoneDark)', coordLight: '#6d6356', coordDark: '#c9bfae', pixel: true,
+    frame: '#1a1612', last: 'rgba(240,160,60,.45)', sel: 'rgba(110,200,255,.4)', dot: '#1a1612',
+    white: pixelPiece({ o: '#1c2230', h: '#ffffff', f: '#c9d3e0', s: '#7f8ea6', a: '#3aa0ff' }, 'w'),
+    black: pixelPiece({ o: '#0b0a0c', h: '#6b5f66', f: '#3b3338', s: '#211c20', a: '#ff4b2b' }, 'b'),
+  },
+  {
+    id: 'swiss', name: 'Swiss', tag: 'Minimal',
+    desc: 'Light and mid-grey squares with flat white and black pieces. No texture, no frame, a red last-move mark.',
+    light: '#f2f2f2', dark: '#c8c8c8', coordLight: '#888888', coordDark: '#ffffff',
+    last: 'rgba(230,51,34,.22)', sel: 'rgba(17,17,17,.14)', dot: 'rgba(17,17,17,.35)',
+    white: vector(CLASSIC, '#ffffff', '#111111', '#111111', 3),
+    black: vector(CLASSIC, '#111111', '#111111', '#ffffff', 3),
+  },
+  {
+    id: 'bauhaus', name: 'Bauhaus', tag: 'Flat and geometric',
+    desc: 'Each piece is a basic shape: pawn a circle, rook a square, bishop a triangle. A red, yellow or blue mark tells the types apart at a glance.',
+    light: '#ece5d4', dark: '#a7b3c3', coordLight: '#5d6b7e', coordDark: '#f5efe2',
+    last: 'rgba(232,182,40,.5)', sel: 'rgba(216,67,44,.35)', dot: 'rgba(29,29,31,.55)',
+    white: vector(BAUHAUS, '#f7f2e7', '#1d1d1f', '#1d1d1f', 4),
+    black: vector(BAUHAUS, '#1d1d1f', '#1d1d1f', '#f7f2e7', 4),
+  },
+  {
+    id: 'marble', name: 'Marble Atelier', tag: 'Stone',
+    desc: 'White marble and green serpentine squares with veins that run across the board. Carved pieces with soft light on the top left.',
+    light: 'url(#marbleLight)', dark: 'url(#marbleDark)', coordLight: '#5d6f69', coordDark: '#e2ddd3',
+    frame: '#2a3532', last: 'rgba(214,190,130,.5)', sel: 'rgba(160,210,190,.45)', dot: 'rgba(20,30,28,.35)',
+    white: vector(CLASSIC, 'url(#mw)', '#5f5a50', '#5f5a50', 2.6),
+    black: vector(CLASSIC, 'url(#mb)', '#0b110f', '#b5c6bf', 2.6),
+  },
+  {
+    id: 'ink', name: 'Ink and Paper', tag: 'Hand-drawn',
+    desc: 'A sketchbook board: plain paper squares and pen-hatched dark squares. Pieces drawn with a doubled pen line; Black is filled with hatching.',
+    light: '#f6eedc', dark: 'url(#hatchSquare)', coordLight: '#7a5c3e', coordDark: '#3d2e20',
+    frame: '#2a2118', last: 'rgba(200,80,50,.25)', sel: 'rgba(45,95,168,.22)', dot: 'ring',
+    white: ink('#fdf8ec', '#2a2118'),
+    black: ink('url(#hatchPiece)', '#f6eedc'),
+  },
+];
+
+
+// ---------------------------------------------------------------------------
+// Shared defs (gradients and patterns used by the skins)
+// ---------------------------------------------------------------------------
+document.body.insertAdjacentHTML('afterbegin',
+  `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <!-- Pixel boards -->
+    <pattern id="ditherSand" width="8.3333" height="8.3333" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#e6d6aa"/><rect width="4.1667" height="4.1667" fill="#d8c594"/></pattern>
+    <pattern id="ditherLav" width="8.3333" height="8.3333" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#8f7bab"/><rect width="4.1667" height="4.1667" fill="#806c9d"/></pattern>
+    <pattern id="stoneLight" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="#b9ad98"/><rect x="29.17" y="75.00" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="45.83" y="79.17" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="75.00" y="8.33" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="62.50" y="33.33" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="25.00" y="91.67" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="70.83" y="62.50" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="16.67" y="29.17" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="66.67" y="50.00" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="87.50" y="8.33" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="75.00" y="4.17" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="0.00" y="33.33" width="4.17" height="4.17" fill="#8d8270" opacity="0.55"/><rect x="95.83" y="50.00" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="54.17" y="50.00" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="75.00" y="58.33" width="4.17" height="4.17" fill="#d8cfbd" opacity="0.55"/><rect x="33.33" y="62.50" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="29.17" y="66.67" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="25.00" y="70.83" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="20.83" y="75.00" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="25.00" y="79.17" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="20.83" y="83.33" width="4.17" height="4.17" fill="#8d8270" opacity="0.8"/><rect x="0" y="0" width="100" height="4.17" fill="#d8cfbd" opacity=".35"/><rect x="0" y="0" width="4.17" height="100" fill="#d8cfbd" opacity=".25"/><rect x="0" y="95.83" width="100" height="4.17" fill="#8d8270" opacity=".35"/></pattern>
+    <pattern id="stoneDark" width="200" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="#57524c"/><rect x="41.67" y="16.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="4.17" y="8.33" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="12.50" y="45.83" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="66.67" y="25.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="54.17" y="54.17" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="8.33" y="70.83" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="75.00" y="12.50" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="83.33" y="83.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="4.17" y="75.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="4.17" y="29.17" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="16.67" y="37.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="70.83" y="12.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="70.83" y="87.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="75.00" y="75.00" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="62.50" y="29.17" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="58.33" y="33.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="54.17" y="37.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="50.00" y="41.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="54.17" y="45.83" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="58.33" y="50.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="0" y="0" width="100" height="4.17" fill="#77716a" opacity=".35"/><rect x="0" y="0" width="4.17" height="100" fill="#77716a" opacity=".25"/><rect x="0" y="95.83" width="100" height="4.17" fill="#3a3632" opacity=".35"/><g transform="translate(100 0)"><rect width="100" height="100" fill="#55504a"/><rect x="58.33" y="70.83" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="58.33" y="58.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="75.00" y="25.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="66.67" y="62.50" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="20.83" y="12.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="16.67" y="8.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="91.67" y="83.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="50.00" y="58.33" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="79.17" y="83.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="0.00" y="66.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="4.17" y="25.00" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="79.17" y="0.00" width="4.17" height="4.17" fill="#77716a" opacity="0.55"/><rect x="41.67" y="58.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="25.00" y="66.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.55"/><rect x="54.17" y="79.17" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="50.00" y="83.33" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="45.83" y="87.50" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="50.00" y="91.67" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="54.17" y="95.83" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="58.33" y="100.00" width="4.17" height="4.17" fill="#3a3632" opacity="0.8"/><rect x="0" y="0" width="100" height="4.17" fill="#77716a" opacity=".35"/><rect x="0" y="0" width="4.17" height="100" fill="#77716a" opacity=".25"/><rect x="0" y="95.83" width="100" height="4.17" fill="#3a3632" opacity=".35"/></g></pattern>
+    <!-- Walnut -->
+    <linearGradient id="ww" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#b98447"/><stop offset=".42" stop-color="#f6e2b8"/>
+      <stop offset=".7" stop-color="#e2bd80"/><stop offset="1" stop-color="#a8733c"/>
+    </linearGradient>
+    <linearGradient id="wb" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#140c07"/><stop offset=".42" stop-color="#6e4c35"/>
+      <stop offset=".7" stop-color="#3a271a"/><stop offset="1" stop-color="#0f0905"/>
+    </linearGradient>
+    <pattern id="grainLight" patternUnits="userSpaceOnUse" width="400" height="60">
+      <rect width="400" height="60" fill="#e8c992"/>
+      <path d="M0 12 C80 6 160 18 240 10 S360 14 400 9" stroke="#d8b173" stroke-width="3" fill="none"/>
+      <path d="M0 34 C100 40 180 28 260 36 S360 30 400 35" stroke="#dcb87c" stroke-width="2" fill="none"/>
+      <path d="M0 50 C90 46 190 56 280 49 S370 52 400 50" stroke="#d6ad6c" stroke-width="2.5" fill="none"/>
+    </pattern>
+    <pattern id="grainDark" patternUnits="userSpaceOnUse" width="400" height="56">
+      <rect width="400" height="56" fill="#8c5b36"/>
+      <path d="M0 10 C90 4 170 16 250 9 S350 13 400 8" stroke="#7a4c2b" stroke-width="3" fill="none"/>
+      <path d="M0 30 C100 36 190 24 270 32 S360 27 400 31" stroke="#9a6943" stroke-width="2" fill="none"/>
+      <path d="M0 47 C80 43 200 52 290 45 S370 48 400 46" stroke="#744628" stroke-width="2.5" fill="none"/>
+    </pattern>
+    <!-- Marble -->
+    <radialGradient id="mw" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfc8bb"/>
+    </radialGradient>
+    <radialGradient id="mb" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#71857e"/><stop offset="1" stop-color="#18211f"/>
+    </radialGradient>
+    <pattern id="marbleLight" patternUnits="userSpaceOnUse" width="520" height="520">
+      <rect width="520" height="520" fill="#ebe7df"/>
+      <path d="M-10 80 C90 120 140 60 230 140 S380 120 530 220" stroke="#cdc6b8" stroke-width="3" fill="none"/>
+      <path d="M40 300 C120 260 200 380 300 330 S440 400 530 360" stroke="#d6d0c4" stroke-width="2" fill="none"/>
+      <path d="M150 0 C170 90 120 160 190 260 S160 420 230 520" stroke="#ddd8cd" stroke-width="1.5" fill="none"/>
+    </pattern>
+    <pattern id="marbleDark" patternUnits="userSpaceOnUse" width="520" height="520">
+      <rect width="520" height="520" fill="#5d6f69"/>
+      <path d="M-10 60 C100 110 160 40 250 120 S390 90 530 200" stroke="#7d918a" stroke-width="3" fill="none"/>
+      <path d="M20 320 C110 270 210 390 310 340 S450 410 530 370" stroke="#6f837c" stroke-width="2" fill="none"/>
+      <path d="M330 0 C350 100 300 170 370 270 S330 430 400 520" stroke="#526560" stroke-width="2" fill="none"/>
+    </pattern>
+    <!-- Ink & paper -->
+    <pattern id="hatchSquare" patternUnits="userSpaceOnUse" width="14" height="14" patternTransform="rotate(45)">
+      <rect width="14" height="14" fill="#e9ddc2"/>
+      <line x1="0" y1="0" x2="0" y2="14" stroke="#9a7a54" stroke-width="3"/>
+    </pattern>
+    <pattern id="hatchPiece" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(-35)">
+      <rect width="5" height="5" fill="#4b3c2e"/>
+      <line x1="0" y1="0" x2="0" y2="5" stroke="#1f1812" stroke-width="2.6"/>
+    </pattern>
+</defs></svg>`);
+
+const SKIN_BY_ID = Object.fromEntries(SKINS.map(s => [s.id, s]));
+
+function pieceSvg(skin, ch) {
+  const role = ch.toLowerCase();
+  return ch === role ? skin.black(role, false) : skin.white(role, true);
+}
+
+function parseFen(fen) {
+  const pos = {};
+  fen.split(' ')[0].split('/').forEach((row, r) => {
+    let f = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) { f += +ch; continue; }
+      pos[String.fromCharCode(97 + f) + (8 - r)] = ch;
+      f++;
+    }
+  });
+  return pos;
+}
+
+/**
+ * A board element.
+ * opts: { pos, flipped, last:[from,to], sel, targets:{sq:capture}, arrows:[{from,to,color}],
+ *         badge:{sq, color, text}, coords:true, onMove(from,to) -> bool, size }
+ */
+function makeBoard(skin, opts) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const SQ = 100;
+  const el = document.createElementNS(NS, 'svg');
+  const pad = skin.frame ? 14 : 0;
+  el.setAttribute('viewBox', `${-pad} ${-pad} ${800 + 2 * pad} ${800 + 2 * pad}`);
+  el.classList.add('board');
+  if (skin.pixel) el.classList.add('pixel');
+  el.style.touchAction = 'none';
+  const state = { ...opts, sel: opts.sel || null };
+
+  const xy = sq => {
+    const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1;
+    return state.flipped ? [(7 - f) * SQ, r * SQ] : [f * SQ, (7 - r) * SQ];
+  };
+  const sqAt = (x, y) => {
+    let f = Math.floor(x / SQ), r = Math.floor(y / SQ);
+    if (f < 0 || f > 7 || r < 0 || r > 7) return null;
+    return state.flipped ? String.fromCharCode(97 + 7 - f) + (r + 1) : String.fromCharCode(97 + f) + (8 - r);
+  };
+
+  function render() {
+    let h = skin.frame ? `<rect x="-14" y="-14" width="828" height="828" fill="${skin.frame}"/>` : '';
+    if (skin.boardImage) h += `<image href="${skin.boardImage}" x="0" y="0" width="800" height="800" preserveAspectRatio="none" style="image-rendering:${skin.pixel ? 'pixelated' : 'auto'}"/>`;
+    else for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const light = (r + f) % 2 === 0;
+      const tile = skin.tiles && skin.tiles[light ? 'light' : 'dark'];
+      h += tile ? `<image href="${tile}" x="${f * SQ}" y="${r * SQ}" width="${SQ}" height="${SQ}" preserveAspectRatio="xMidYMid slice" style="image-rendering:pixelated"/>`
+                : `<rect x="${f * SQ}" y="${r * SQ}" width="${SQ}" height="${SQ}" fill="${light ? skin.light : skin.dark}"/>`;
+    }
+    for (const s of state.last || []) { const [x, y] = xy(s); h += `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="${skin.last}"/>`; }
+    for (const s of state.marks || []) { const [x, y] = xy(s.sq); h += `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="${s.color}"/>`; }
+    if (state.sel) { const [x, y] = xy(state.sel); h += `<rect x="${x}" y="${y}" width="${SQ}" height="${SQ}" fill="${skin.sel}"/>`; }
+    if (state.coords !== false) {
+      const font = skin.pixel ? 'font-family="ui-monospace,Menlo" font-weight="700"' : 'font-family="-apple-system,Avenir Next,sans-serif" font-weight="600"';
+      for (let i = 0; i < 8; i++) {
+        const rank = state.flipped ? i + 1 : 8 - i;
+        const file = String.fromCharCode(97 + (state.flipped ? 7 - i : i));
+        const c1 = i % 2 === 0 ? skin.coordLight : skin.coordDark;
+        const c2 = (7 + i) % 2 === 0 ? skin.coordLight : skin.coordDark;
+        h += `<text x="7" y="${i * SQ + 22}" font-size="18" ${font} fill="${c1}">${rank}</text>`;
+        h += `<text x="${i * SQ + 90}" y="${8 * SQ - 8}" font-size="18" ${font} fill="${c2}" text-anchor="end">${file}</text>`;
+      }
+    }
+    for (const [s, capture] of Object.entries(state.targets || {})) {
+      const [x, y] = xy(s); const cx = x + 50, cy = y + 50;
+      if (skin.pixel) h += `<rect x="${cx - 12.5}" y="${cy - 12.5}" width="25" height="25" fill="${skin.dot}" shape-rendering="crispEdges" opacity="${capture ? 1 : .9}"/>`;
+      else if (skin.dot === 'ring') h += `<circle cx="${cx}" cy="${cy}" r="${capture ? 44 : 11}" fill="none" stroke="#2a2118" stroke-width="3" ${capture ? 'stroke-dasharray="9 5"' : ''}/>`;
+      else h += capture ? `<circle cx="${cx}" cy="${cy}" r="43" fill="none" stroke="${skin.dot}" stroke-width="8"/>` : `<circle cx="${cx}" cy="${cy}" r="15" fill="${skin.dot}"/>`;
+    }
+    h += '<g class="pieces">';
+    for (const [s, ch] of Object.entries(state.pos)) {
+      const [x, y] = xy(s);
+      h += `<g class="piece" data-sq="${s}" transform="translate(${x} ${y})">${pieceSvg(skin, ch)}</g>`;
+    }
+    h += '</g>';
+    for (const a of state.arrows || []) {
+      const [x1, y1] = xy(a.from), [x2, y2] = xy(a.to);
+      const sx = x1 + 50, sy = y1 + 50, tx = x2 + 50, ty = y2 + 50;
+      const dx = tx - sx, dy = ty - sy, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+      const a0x = sx + ux * 24, a0y = sy + uy * 24, bx = tx - ux * 30, by = ty - uy * 30;
+      const p = (x, y) => `${x.toFixed(1)},${y.toFixed(1)}`;
+      h += `<polygon fill="${a.color}" points="${p(a0x + nx * 9, a0y + ny * 9)} ${p(bx + nx * 9, by + ny * 9)} ${p(bx + nx * 25, by + ny * 25)} ${p(tx + ux * 6, ty + uy * 6)} ${p(bx - nx * 25, by - ny * 25)} ${p(bx - nx * 9, by - ny * 9)} ${p(a0x - nx * 9, a0y - ny * 9)}"/>`;
+    }
+    if (state.badge) {
+      const [x, y] = xy(state.badge.sq);
+      const bx = Math.min(x + 82, 780), by = Math.max(y + 2, 22);
+      h += `<g><circle cx="${bx}" cy="${by}" r="23" fill="#11151d"/><circle cx="${bx}" cy="${by}" r="20" fill="${state.badge.color}"/>` +
+           `<text x="${bx}" y="${by + 7}" font-size="21" font-weight="800" text-anchor="middle" fill="#fff" font-family="-apple-system,sans-serif">${state.badge.text}</text></g>`;
+    }
+    el.innerHTML = h;
+  }
+
+  // Click-to-move and drag-and-drop share one handler.
+  let drag = null;
+  const toBoard = e => {
+    const pt = el.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    return pt.matrixTransform(el.getScreenCTM().inverse());
+  };
+  const tryMove = (from, to) => {
+    if (!state.onMove || from === to) return false;
+    return state.onMove(from, to, state) !== false;
+  };
+  if (state.onMove) {
+    el.style.cursor = 'pointer';
+    el.addEventListener('pointerdown', e => {
+      const p = toBoard(e); const sq = sqAt(p.x, p.y); if (!sq) return;
+      if (state.sel && state.sel !== sq && !(state.pos[sq] && state.canPick?.(sq, state))) {
+        const from = state.sel; state.sel = null; state.targets = {};
+        tryMove(from, sq); render(); return;
+      }
+      if (!state.pos[sq] || (state.canPick && !state.canPick(sq, state))) { state.sel = null; state.targets = {}; render(); return; }
+      state.sel = sq; state.targets = state.targetsFor ? state.targetsFor(sq, state) : {};
+      render();
+      const g = el.querySelector(`.piece[data-sq="${sq}"]`);
+      g.parentNode.appendChild(g);
+      g.style.filter = 'drop-shadow(0 10px 8px rgba(0,0,0,.45))';
+      drag = { g, from: sq, moved: false };
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const p = toBoard(e);
+      drag.moved = true;
+      drag.g.setAttribute('transform', `translate(${p.x - 50} ${p.y - 58}) scale(1.08)`);
+    });
+    el.addEventListener('pointerup', e => {
+      if (!drag) return;
+      const p = toBoard(e); const to = sqAt(p.x, p.y);
+      const d = drag; drag = null;
+      if (d.moved && to && to !== d.from) {
+        state.sel = null; state.targets = {};
+        tryMove(d.from, to);
+      }
+      render();
+    });
+  }
+  el.update = patch => { Object.assign(state, patch); render(); };
+  el.state = state;
+  render();
+  return el;
+}
+
+
+</script>
+<script>
+// ---------------------------------------------------------------------------
+// Mockup data
+// ---------------------------------------------------------------------------
+
+const GRADES = {
+  brilliant: { c: '#2ec4b6', t: '!!', n: 'Brilliant' }, great: { c: '#5b9cf0', t: '!', n: 'Great move' },
+  best: { c: '#6cc070', t: '★', n: 'Best move' }, excellent: { c: '#8fcf7a', t: '✓', n: 'Excellent' },
+  good: { c: '#8fae98', t: '✓', n: 'Good' }, book: { c: '#c2a27a', t: '▤', n: 'Book move' },
+  inaccuracy: { c: '#f0c040', t: '?!', n: 'Inaccuracy' }, mistake: { c: '#f0923c', t: '?', n: 'Mistake' },
+  miss: { c: '#ee7166', t: '✕', n: 'Miss' }, blunder: { c: '#e5484d', t: '??', n: 'Blunder' },
+};
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+// [from, to, SAN, grade, eval after (White's view, pawns), coach text]
+const GAME = [
+  ['e2','e4','e4','book',0.3], ['e7','e5','e5','book',0.3], ['g1','f3','Nf3','book',0.35], ['b8','c6','Nc6','book',0.3],
+  ['f1','c4','Bc4','book',0.3], ['f8','c5','Bc5','book',0.35], ['c2','c3','c3','book',0.4], ['g8','f6','Nf6','book',0.4],
+  ['d2','d4','d4','best',0.45], ['e5','d4','exd4','best',0.4], ['e4','e5','e5','best',0.5], ['d7','d5','d5','best',0.35],
+  ['c4','b5','Bb5','best',0.4], ['f6','e4','Ne4','excellent',0.45], ['c3','d4','cxd4','best',0.4], ['c5','b4','Bb4+','good',0.6],
+  ['e1','f1','Kf1','mistake',-1.1, 'c1','d2','Bd2'], ['d8','h4','Qh4','great',-1.45],
+];
+const COACH = {
+  16: 'Kf1 gives up castling and walks into Qh4, which threatens Qxf2 mate. Bd2 blocked the check and kept your king safe.',
+  17: 'Qh4 attacks f2 twice. Only Qe1 or Qe2 still defends, and Black is now clearly better.',
+  13: 'Ne4 jumps into the centre and hits f2. Very close to the engine\'s first choice.',
+};
+const POSITIONS = [parseFen(START)];
+for (const m of GAME) { const p = { ...POSITIONS.at(-1) }; p[m[1]] = p[m[0]]; delete p[m[0]]; POSITIONS.push(p); }
+
+const RECENT = [
+  ['loss','rookie_ranger',1689,'Lichess','Rapid','78.4','Today'], ['win','pawnstorm_88',1702,'chess.com','Blitz','84.1','Today'],
+  ['win','Lichess AI level 3',0,'Lichess','Blitz','91.0','Yesterday'], ['draw','QuietBishop',1655,'chess.com','Rapid',null,'Yesterday'],
+  ['loss','knightowl',1740,'Lichess','Classical','71.6','Dec 11'], ['win','e4_enjoyer',1630,'chess.com','Rapid',null,'Dec 10'],
+  ['win','castle_queenside',1671,'Lichess','Rapid','86.3','Dec 9'], ['loss','gambit_goblin',1718,'chess.com','Blitz',null,'Dec 8'],
+];
+
+const PUZZLE = {
+  fen: '4r3/pr1bB1pk/2p4p/4Qp1P/2P5/2PP1P2/P1K2n2/6R1', last: ['a5','e5'], rating: 1302,
+  themes: ['Deflection', 'Fork', 'Sacrifice', 'Long'],
+  solution: [['b7','b2'],['c2','b2'],['f2','d3'],['b2','a3'],['d3','e5']],
+};
+
+const state = { custom: [], draft: { name: '', board: null, tiles: null, images: {} }, screen: location.hash.slice(1) || 'home', skin: new URLSearchParams(location.search).get('skin') || 'night', ply: 17, playMode: 'live', pz: null, lobby: { mode: 0, tc: 1, rated: false } };
+const skin = () => SKIN_BY_ID[state.skin];
+const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
+const content = document.getElementById('content');
+
+function sized(board, px) { board.style.width = board.style.height = px + 'px'; return board; }
+function avatar(name, white) {
+  return `<span class="avatar" style="background:${white ? '#f1ede4' : '#2a3142'};color:${white ? '#1b2233' : '#eef0f4'};border:1px solid var(--line)">${name[0].toUpperCase()}</span>`;
+}
+function resultPill(r) {
+  const c = { win: 'var(--win)', loss: 'var(--loss)', draw: 'var(--draw)' }[r];
+  return `<span class="pill" style="color:${c};background:color-mix(in srgb, ${c} 15%, transparent)">${{ win: 'Won', loss: 'Lost', draw: 'Draw' }[r]}</span>`;
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+
+function gameRows(n) {
+  return RECENT.slice(0, n).map(([r, opp, rating, site, speed, acc, date]) => `
+    <div class="grow-row" data-go="review">
+      ${resultPill(r)}
+      <div class="opp">${avatar(opp, false)}<span>${opp} <small class="num">${rating || ''}</small></span></div>
+      <div><span class="tag">${site}</span> <span class="muted">${speed}</span></div>
+      <div class="num ${acc ? '' : 'muted'}">${acc ? acc + '%' : 'Not reviewed'}</div>
+      <div class="muted">${date}</div>
+      <div class="right"><span class="btn ghost" style="height:28px">${acc ? 'Open' : 'Review'}</span></div>
+    </div>`).join('');
+}
+
+function home() {
+  const el = $(`<div class="scroll">
+    <h1 class="page-title">Good evening</h1>
+    <p class="page-sub">This week: 12 games, 79% average accuracy, 38 puzzles solved.</p>
+    <div class="home-grid">
+      <div class="panel feature" id="lastgame">
+        <div class="info">
+          <div class="eyebrow">Last game · Lichess rapid · 18 minutes ago</div>
+          <h3>You lost to rookie_ranger</h3>
+          <div class="acc-row"><div class="acc"><b>78.4</b><span>Your accuracy</span></div><div class="acc"><b>86.0</b><span>Theirs</span></div></div>
+          <div class="muted">The game turned on move 9: <b style="color:var(--text)">Kf1</b> let Black attack f2. One mistake and one inaccuracy to look at.</div>
+          <div style="display:flex;gap:8px;margin-top:auto"><span class="btn primary" data-go="review">Review the turning point</span><span class="btn" data-go="review">Whole game</span></div>
+        </div>
+      </div>
+      <div class="panel feature" id="daily">
+        <div class="info">
+          <div class="eyebrow">Daily puzzle · Lichess</div>
+          <h3>Black to move and win</h3>
+          <div class="muted">Rated 1302. Themes: fork, sacrifice.</div>
+          <div class="muted">Your puzzle rating <b class="num" style="color:var(--text)">1512</b> · 4 in a row</div>
+          <div style="margin-top:auto"><span class="btn primary" data-go="puzzles">Solve it</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="quick">
+      <div class="panel q" data-go="play"><b>10 + 0</b><span>Rapid · random opponent</span></div>
+      <div class="panel q" data-go="play"><b>15 + 10</b><span>Rapid · random opponent</span></div>
+      <div class="panel q" data-go="play"><b>5 + 3</b><span>Computer · level 3</span></div>
+      <div class="panel q" data-go="play"><b>Friend</b><span>Send a challenge</span></div>
+    </div>
+    <div class="section-head"><h2>Recent games</h2><span class="muted">chess.com and Lichess together</span><a data-go="games">See all 67</a></div>
+    <div class="panel games" style="padding:4px">${gameRows(5)}</div>
+  </div>`);
+  el.querySelector('#lastgame').prepend(sized(makeBoard(skin(), { pos: POSITIONS[17], last: ['e1','f1'], coords: false,
+    badge: { sq: 'f1', color: GRADES.mistake.c, text: '?' } }), 210));
+  el.querySelector('#daily').prepend(sized(makeBoard(skin(), { pos: parseFen(PUZZLE.fen), last: PUZZLE.last, flipped: true, coords: false }), 210));
+  return el;
+}
+
+function games() {
+  return $(`<div class="scroll">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+      <div><h1 class="page-title">Games</h1><p class="page-sub" style="margin:0">Pick a game to review. Reviews run on this Mac with Stockfish.</p></div>
+      <div style="margin-left:auto" class="seg"><button class="on">Both sites</button><button>chess.com</button><button>Lichess</button></div>
+      <span class="btn">Refresh</span>
+    </div>
+    <div class="panel games" style="padding:4px">${gameRows(8)}</div>
+  </div>`);
+}
+
+function evalGraph(w, h) {
+  const ys = [0.2, ...GAME.map(m => m[4])].map(v => h / 2 - Math.max(-4, Math.min(4, v)) / 4 * (h / 2 - 3));
+  const step = w / (ys.length - 1);
+  const pts = ys.map((y, i) => `${(i * step).toFixed(1)},${y.toFixed(1)}`);
+  const area = `M0,${h} L${pts.join(' L')} L${w},${h} Z`;
+  const x = state.ply * step;
+  const marks = GAME.map((m, i) => ['mistake', 'blunder', 'inaccuracy', 'great', 'brilliant', 'miss'].includes(m[3])
+    ? `<circle cx="${(i + 1) * step}" cy="${ys[i + 1]}" r="4.5" fill="${GRADES[m[3]].c}" stroke="var(--panel)" stroke-width="2"/>` : '').join('');
+  return `<svg class="graph panel" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="border-radius:8px;overflow:hidden">
+    <rect width="${w}" height="${h}" fill="#0b0e14"/>
+    <path d="${area}" fill="#ebe6db"/>
+    <line x1="0" x2="${w}" y1="${h / 2}" y2="${h / 2}" stroke="var(--accent)" stroke-opacity=".5"/>
+    <line x1="${x}" x2="${x}" y1="0" y2="${h}" stroke="var(--accent)" stroke-width="2"/>${marks}</svg>`;
+}
+
+function review() {
+  const ply = state.ply, m = GAME[ply - 1];
+  const g = m ? GRADES[m[3]] : null;
+  const evalNow = m ? m[4] : 0.2;
+  const BS = 560;
+  const el = $(`<div style="display:flex;flex-direction:column;height:100%">
+    <div class="topbar">
+      <span class="btn ghost" data-go="games" style="height:30px">‹ Games</span>
+      <h1>TheWalkingFat vs rookie_ranger</h1><span class="sub">Italian Game: Classical Variation</span>
+      <div class="hints"><span><kbd>←</kbd><kbd>→</kbd> Step</span><span><kbd>N</kbd> Next mistake</span><span><kbd>B</kbd> Better line</span><span><kbd>F</kbd> Flip</span></div>
+    </div>
+    <div class="arena">
+      <div class="board-col">
+        <div class="player" style="padding-left:22px">${avatar('r', false)}<span class="name">rookie_ranger</span><span class="rating">1689</span></div>
+        <div class="board-row"><div class="evalbar" style="height:${BS}px"><i style="height:${(50 + 50 * Math.tanh(evalNow / 3)).toFixed(1)}%"></i></div><div id="bslot"></div></div>
+        <div class="player" style="padding-left:22px">${avatar('T', true)}<span class="name">TheWalkingFat</span><span class="rating">1702</span><span class="you">You</span></div>
+        <div style="padding-left:22px;display:flex;flex-direction:column;gap:10px">
+          <div id="gslot"></div>
+          <div class="navbar"><span class="btn" data-step="-99">«</span><span class="btn" data-step="-1">‹</span><span class="btn" data-step="1">›</span><span class="btn" data-step="99">»</span>
+            <span class="muted num" style="margin-left:8px">Move ${Math.ceil(ply / 2)} of 9</span></div>
+        </div>
+      </div>
+      <div class="side">
+        <div class="panel">
+          <div class="players-acc">
+            <div><div class="who">${avatar('T', true)} You</div><b>78.4</b></div>
+            <div><div class="who">${avatar('r', false)} rookie_ranger</div><b>86.0</b></div>
+          </div>
+          <div class="counts">
+            ${[['best', 7], ['excellent', 1], ['book', 4], ['great', 1], ['good', 1], ['inaccuracy', 1], ['mistake', 1]].map(([k, n]) =>
+              `<span class="pill" style="background:color-mix(in srgb, ${GRADES[k].c} 16%, transparent);color:${GRADES[k].c}">${n} ${GRADES[k].n.split(' ')[0].toLowerCase()}</span>`).join('')}
+          </div>
+        </div>
+        <div class="panel coach">
+          ${g ? `<div class="head"><span class="grade" style="background:${g.c}">${g.t}</span><b>${m[2]} · ${g.n}</b><span class="ev">${evalNow > 0 ? '+' : ''}${evalNow.toFixed(1)}</span></div>
+          <p>${COACH[ply - 1] || ({ book: 'A well-known opening move.', best: 'The best move here. Stockfish agrees.', good: 'A fine move. Stockfish preferred something a little more active.' }[m[3]])}</p>
+          ${m[5] ? `<div class="actions"><span class="btn primary">Show ${m[7]} line</span><span class="btn">Try it yourself</span></div>` : ''}`
+          : '<div class="head"><b>Start of the game</b></div><p class="muted">Step through with → or jump to your mistakes with N.</p>'}
+        </div>
+        <div class="panel moves" id="moves"></div>
+      </div>
+    </div>
+  </div>`);
+  const arrows = m && m[5] ? [{ from: m[5], to: m[6], color: 'rgba(92,194,122,.9)' }] : [];
+  el.querySelector('#bslot').appendChild(sized(makeBoard(skin(), {
+    pos: POSITIONS[ply], last: m ? [m[0], m[1]] : [], arrows,
+    badge: m ? { sq: m[1], color: g.c, text: g.t } : null,
+    marks: m ? [{ sq: m[1], color: g.c + '55' }] : [],
+  }), BS));
+  el.querySelector('#gslot').innerHTML = evalGraph(BS, 64);
+  el.querySelector('#gslot svg').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    state.ply = Math.round((e.clientX - r.left) / r.width * GAME.length); show();
+  });
+  let rows = '';
+  for (let i = 0; i < GAME.length; i += 2) {
+    const cell = j => { const mm = GAME[j]; if (!mm) return '<div></div>'; const gg = GRADES[mm[3]];
+      return `<div class="mv ${state.ply === j + 1 ? 'on' : ''}" data-ply="${j + 1}"><span class="g" style="background:${gg.c}">${gg.t}</span>${mm[2]}</div>`; };
+    rows += `<div class="mrow"><span class="n">${i / 2 + 1}.</span>${cell(i)}${cell(i + 1)}</div>`;
+  }
+  el.querySelector('#moves').innerHTML = rows;
+  return el;
+}
+
+function play() {
+  const BS = 560;
+  const live = state.playMode === 'live';
+  const L = state.lobby;
+  const tcs = [['10 + 0', 'Rapid'], ['10 + 5', 'Rapid'], ['15 + 10', 'Rapid'], ['30 + 0', 'Classical'], ['3 + 2', 'Blitz'], ['5 + 3', 'Blitz']];
+  const el = $(`<div style="display:flex;flex-direction:column;height:100%">
+    <div class="topbar">
+      <h1>${live ? 'Live game on Lichess' : 'Play on Lichess'}</h1>
+      <span class="sub">${live ? 'Rapid 10+5 · casual' : 'Signed in as TheWalkingFat'}</span>
+      <div style="margin-left:auto" class="seg" id="pm"><button data-pm="lobby" class="${live ? '' : 'on'}">New game</button><button data-pm="live" class="${live ? 'on' : ''}">Game in progress</button></div>
+    </div>
+    <div class="arena">
+      <div class="board-col">
+        <div class="player">${avatar('k', false)}<span class="name">${live ? 'knightowl' : 'Opponent'}</span><span class="rating">${live ? '1740' : ''}</span>${live ? '<span class="clock num">8:42</span>' : ''}</div>
+        <div id="bslot" style="${live ? '' : 'opacity:.55;filter:saturate(.7)'}"></div>
+        <div class="player">${avatar('T', true)}<span class="name">TheWalkingFat</span><span class="rating">1702</span><span class="you">You</span>${live ? '<span class="clock run num">9:06</span>' : ''}</div>
+      </div>
+      <div class="side">
+        ${live ? `
+        <div class="panel status">
+          <h3>Your move</h3>
+          <div class="muted">Drag a piece, or click it and then a square. The engine stays off until the game ends.</div>
+          <div style="display:flex;gap:8px"><span class="btn">Offer draw</span><span class="btn">Resign</span></div>
+        </div>
+        <div class="panel moves">${GAME.slice(0, 12).reduce((a, m, i) => a + (i % 2 ? '' : `<div class="mrow"><span class="n">${i / 2 + 1}.</span><div class="mv">${m[2]}</div><div class="mv">${GAME[i + 1] ? GAME[i + 1][2] : ''}</div></div>`), '')}</div>`
+        : `
+        <div class="panel status" style="gap:18px">
+          <div><div class="opt-label">Opponent</div><div class="seg" id="mode">${['Random', 'Computer', 'Friend'].map((n, i) => `<button data-mode="${i}" class="${L.mode === i ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+          <div><div class="opt-label">Time</div><div class="tc-grid">${tcs.map(([t, s], i) => {
+            const off = L.mode === 0 && s === 'Blitz';
+            return `<div class="tc ${L.tc === i ? 'on' : ''} ${off ? 'off' : ''}" data-tc="${i}" title="${off ? 'Lichess allows Blitz only against the computer or a friend' : ''}"><b>${t}</b><span>${s}</span></div>`; }).join('')}</div>
+            ${L.mode === 0 ? '<div class="muted" style="font-size:12px;margin-top:7px">Random opponents: 10 minutes or longer (a Lichess rule for apps).</div>' : ''}</div>
+          <div style="display:flex;align-items:center;gap:12px"><div class="switch ${L.rated ? 'on' : ''}" id="rated"><i></i></div><div><b>${L.rated ? 'Rated' : 'Casual'}</b><div class="muted" style="font-size:12px">${L.rated ? 'Counts for your Lichess rating' : 'Doesn\'t change your rating'}</div></div></div>
+          <span class="btn primary big">${['Find opponent', 'Start game', 'Send challenge'][L.mode]}</span>
+        </div>
+        <div class="panel challenge">${avatar('Q', false)}<div style="flex:1"><b>QuietBishop</b> <span class="muted num">1655</span><div class="muted" style="font-size:12.5px">challenges you · 10+5 rapid, casual</div></div><span class="btn primary" style="height:30px">Accept</span><span class="btn" style="height:30px">Decline</span></div>`}
+      </div>
+    </div>
+  </div>`);
+  // A playable board: White to move, pieces can be dragged or clicked anywhere.
+  const pos = live ? { ...POSITIONS[12] } : parseFen(START);
+  el.querySelector('#bslot').appendChild(sized(makeBoard(skin(), {
+    pos, last: live ? ['d7', 'd5'] : [],
+    canPick: sq => pos[sq] && pos[sq] === pos[sq].toUpperCase(),
+    targetsFor: () => ({}),
+    onMove(from, to, st) { st.pos[to] = st.pos[from]; delete st.pos[from]; st.last = [from, to]; },
+  }), BS));
+  return el;
+}
+
+function puzzles() {
+  const BS = 560;
+  if (!state.pz) state.pz = { pos: parseFen(PUZZLE.fen), step: 0, last: PUZZLE.last, fb: null, hint: null };
+  const pz = state.pz;
+  const solved = pz.step >= PUZZLE.solution.length;
+  const mine = Math.ceil(PUZZLE.solution.length / 2), doneMine = Math.ceil(pz.step / 2);
+  const fb = solved ? '<div class="feedback ok">✓ Solved. Nxe5 wins the queen. +9 rating</div>'
+    : pz.fb === 'ok' ? '<div class="feedback ok">✓ Good move. Keep going.</div>'
+    : pz.fb === 'bad' ? '<div class="feedback bad">✕ Not that one. Try again.</div>'
+    : '<div class="feedback idle">Find the best move for Black.</div>';
+  const el = $(`<div style="display:flex;flex-direction:column;height:100%">
+    <div class="topbar"><h1>Puzzles</h1><span class="sub">From the Lichess puzzle database</span>
+      <div style="margin-left:auto" class="seg"><button class="on">Training</button><button>Daily</button><button>Streak</button></div></div>
+    <div class="arena">
+      <div class="board-col">
+        <div id="bslot"></div>
+      </div>
+      <div class="side">
+        <div class="panel status">
+          <div style="display:flex;align-items:center;gap:10px">${avatar('B', false)}<h3>Black to move</h3><span class="tag" style="margin-left:auto">Rated ${PUZZLE.rating}</span></div>
+          <div class="progress">${Array.from({ length: mine }, (_, i) => `<i class="${i < doneMine ? 'done' : ''}"></i>`).join('')}</div>
+          ${fb}
+          <div style="display:flex;gap:8px">
+            ${solved ? '<span class="btn primary" id="next">Next puzzle</span>' : '<span class="btn" id="hint">Hint</span><span class="btn ghost" id="sol">Show solution</span>'}
+          </div>
+          ${solved ? `<div class="pz-themes">${PUZZLE.themes.map(t => `<span class="tag">${t}</span>`).join('')}</div>` : ''}
+        </div>
+        <div class="panel stat-row"><div><b>1512</b><span>Puzzle rating</span></div><div><b>4</b><span>In a row</span></div><div><b>38</b><span>This week</span></div></div>
+        <div class="panel status">
+          <div class="opt-label" style="margin:0">Practise a theme</div>
+          <div class="pz-themes">${['Mix', 'Fork', 'Pin', 'Mate in 1', 'Mate in 2', 'Hanging piece', 'Sacrifice', 'Endgame', 'Defence', 'Opening'].map((t, i) => `<button class="chip ${i === 0 ? 'on' : ''}">${t}</button>`).join('')}</div>
+          <div class="muted" style="font-size:12.5px">Your results count for your Lichess puzzle rating while you're signed in.</div>
+        </div>
+      </div>
+    </div>
+  </div>`);
+  const board = makeBoard(skin(), {
+    pos: pz.pos, flipped: true, last: pz.last, marks: pz.hint ? [{ sq: pz.hint, color: 'rgba(91,156,240,.55)' }] : [],
+    canPick: sq => !solved && pz.pos[sq] && pz.pos[sq] === pz.pos[sq].toLowerCase(),
+    targetsFor: () => ({}),
+    onMove(from, to) {
+      const [ef, et] = PUZZLE.solution[pz.step];
+      if (from !== ef || to !== et) { pz.fb = 'bad'; show(); return false; }
+      const apply = (f, t) => { pz.pos[t] = pz.pos[f]; delete pz.pos[f]; pz.last = [f, t]; pz.step++; };
+      apply(from, to); pz.fb = 'ok'; pz.hint = null; show();
+      const reply = PUZZLE.solution[pz.step];
+      if (reply) setTimeout(() => { apply(reply[0], reply[1]); show(); }, 450);
+    },
+  });
+  el.querySelector('#bslot').appendChild(sized(board, BS));
+  el.querySelector('#hint')?.addEventListener('click', () => { pz.hint = PUZZLE.solution[pz.step][0]; show(); });
+  el.querySelector('#sol')?.addEventListener('click', () => {
+    const run = () => { if (pz.step >= PUZZLE.solution.length) return; const [f, t] = PUZZLE.solution[pz.step];
+      pz.pos[t] = pz.pos[f]; delete pz.pos[f]; pz.last = [f, t]; pz.step++; show(); setTimeout(run, 500); };
+    run();
+  });
+  el.querySelector('#next')?.addEventListener('click', () => { state.pz = null; show(); });
+  return el;
+}
+
+const ROLE_NAMES = { k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn' };
+
+/** Works out which piece a file is from its name: wK.png, bn.svg, white-king.png, black_knight.png, K.png, n.png. */
+function pieceFromName(file) {
+  const raw = file.replace(/\.[a-z0-9]+$/i, ''), n = raw.toLowerCase();
+  const words = { king: 'k', queen: 'q', rook: 'r', castle: 'r', bishop: 'b', knight: 'n', horse: 'n', pawn: 'p' };
+  const tok = n.split(/[^a-z]+/).filter(Boolean);
+  let color = n.includes('white') || tok.includes('w') ? 'w' : n.includes('black') || tok.includes('b') ? 'b' : null;
+  let role = Object.entries(words).find(([w]) => n.includes(w))?.[1] || tok.find(t => /^[kqrnp]$/.test(t));
+  const code = tok.find(t => /^[wb][kqrbnp]$/.test(t));
+  if (code) { color = code[0]; role = code[1]; }
+  if (/^[kqrbnp]$/i.test(raw)) { role = n; color = raw === raw.toUpperCase() ? 'w' : 'b'; }
+  return color && role ? color + role : null;
+}
+
+/** Files from a drop, opening any dropped folders. */
+async function droppedFiles(dt) {
+  const out = [];
+  const walk = entry => new Promise(res => {
+    if (entry.isFile) entry.file(f => { out.push(f); res(); });
+    else entry.createReader().readEntries(async list => { for (const e of list) await walk(e); res(); });
+  });
+  const entries = [...dt.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.length) return [...dt.files];
+  for (const e of entries) await walk(e);
+  return out;
+}
+
+const readAsUrl = f => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+
+async function importPieces(files) {
+  const unknown = [];
+  for (const f of files) {
+    if (!/^image\//.test(f.type)) { unknown.push(f.name); continue; }
+    const key = pieceFromName(f.name);
+    if (key) state.draft.images[key] = await readAsUrl(f); else unknown.push(f.name);
+  }
+  state.draft.unknown = unknown;
+  show();
+}
+
+async function importBoard(files) {
+  const imgs = [...files].filter(f => /^image\//.test(f.type));
+  if (imgs.length === 1) { state.draft.board = await readAsUrl(imgs[0]); state.draft.tiles = null; }
+  else if (imgs.length >= 2) {
+    const light = imgs.find(f => /light|white/i.test(f.name)) || imgs[0];
+    const dark = imgs.find(f => f !== light && /dark|black/i.test(f.name)) || imgs.find(f => f !== light);
+    state.draft.tiles = { light: await readAsUrl(light), dark: await readAsUrl(dark) }; state.draft.board = null;
+  }
+  show();
+}
+
+function draftSkin() {
+  const d = state.draft, base = SKIN_BY_ID.night;
+  return { ...base, id: 'draft', name: d.name || 'My skin', tag: 'Imported', pixel: false, frame: null,
+    boardImage: d.board, tiles: d.tiles,
+    light: d.board || d.tiles ? base.light : base.light, dark: base.dark,
+    // Pieces left out come from Night Hall.
+    white: (r, w) => d.images['w' + r] ? imagePiece(d.images)(r, true) : base.white(r, w),
+    black: (r, w) => d.images['b' + r] ? imagePiece(d.images)(r, false) : base.black(r, w) };
+}
+
+/** Example files, so the import can be tried without having any. */
+function exampleFiles() {
+  const svg = b => new File([b], '', { type: 'image/svg+xml' });
+  const named = (b, name) => new File([b], name, { type: 'image/svg+xml' });
+  const pieces = [];
+  for (const [c, fill, line] of [['w', '#ffd9c2', '#7a2e1a'], ['b', '#1f5a5a', '#071f1f']])
+    for (const r of 'kqrbnp') pieces.push(named(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="${fill}" stroke="${line}" stroke-width="4" stroke-linejoin="round">${CLASSIC[r].replaceAll('{d}', line)}${CLASSIC.base}</g></svg>`, `${c}${r.toUpperCase()}.svg`));
+  const tile = (a, b) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><path d="M0 70 Q30 55 55 72 T100 64" stroke="${b}" stroke-width="3" fill="none" opacity=".5"/></svg>`;
+  const board = [named(tile('#f3efe6', '#d9d2c3'), 'light.svg'), named(tile('#4f8a83', '#2f6660'), 'dark.svg')];
+  return { pieces, board };
+}
+
+function appearance() {
+  const d = state.draft;
+  const found = Object.keys(d.images).length;
+  const el = $(`<div class="scroll">
+    <h1 class="page-title">Appearance</h1>
+    <p class="page-sub">The window theme changes the whole app. Picking one also picks its matching board, which you can change below.</p>
+    <div class="section-head" style="margin-top:0"><h2>Window theme</h2></div>
+    <div class="look-cards">${LOOKS.map(l => `<div class="panel look-card ${state.look === l.id ? 'on' : ''}" data-look-pick="${l.id}">
+      <div class="sw">${l.swatch.map(c => `<i style="background:${c}"></i>`).join('')}</div>
+      <b>${l.name}</b><p>${l.desc}</p></div>`).join('')}</div>
+    <div class="section-head"><h2>Board and pieces</h2></div>
+    <div class="skins" id="skins"></div>
+
+    <div class="section-head"><h2>Your own skin</h2><span class="muted">Use your own images for the board, the pieces, or both</span>
+      <a id="example">Try it with example files</a></div>
+    <div class="panel import">
+      <div class="drops">
+        <input class="field" id="skinname" placeholder="Name, for example: Teal tournament" value="${d.name}">
+        <div class="drop" id="dropboard">
+          <div class="h"><b>Board</b><span class="st" style="color:${d.board || d.tiles ? 'var(--win)' : 'var(--faint)'}">${d.board ? 'Whole-board image added' : d.tiles ? 'Light and dark squares added' : 'Optional'}</span></div>
+          <p>Drop one picture of the whole board, or two square pictures named <b>light</b> and <b>dark</b> that repeat across the squares. PNG, JPG or SVG.</p>
+          <div class="tiles"><div style="${d.tiles ? `background-image:url('${d.tiles.light}')` : d.board ? `background-image:url('${d.board}')` : ''}">${d.tiles || d.board ? '' : 'Light'}</div><div style="${d.tiles ? `background-image:url('${d.tiles.dark}')` : ''}">${d.tiles ? '' : d.board ? '' : 'Dark'}</div></div>
+        </div>
+        <div class="drop" id="droppieces">
+          <div class="h"><b>Pieces</b><span class="st" style="color:${found === 12 ? 'var(--win)' : found ? 'var(--accent)' : 'var(--faint)'}">${found === 12 ? 'All 12 pieces found' : found ? `${found} of 12 found` : 'Optional'}</span></div>
+          <p>Drop 12 pictures, or the folder they're in. Name them like <b>wK.png</b> and <b>bN.png</b>, or <b>white-king.png</b> and <b>black-knight.png</b>. PNG or SVG with a see-through background works best.</p>
+          <div class="slots">${['w', 'b'].map(c => [...'kqrbnp'].map(r => {
+            const src = d.images[c + r];
+            return `<div class="slot ${found && !src ? 'missing' : ''}" title="${c === 'w' ? 'White' : 'Black'} ${ROLE_NAMES[r].toLowerCase()}">${src ? `<img src="${src}">` : `<span>${c}${r.toUpperCase()}</span>`}</div>`; }).join('')).join('')}</div>
+          ${d.unknown?.length ? `<p style="color:var(--loss)">Couldn't tell which piece these are: ${d.unknown.join(', ')}. Rename them like wK.png.</p>` : ''}
+        </div>
+        <div style="display:flex;gap:8px"><span class="btn primary" id="saveskin">Save skin</span><span class="btn ghost" id="clearskin">Start over</span>
+          <span class="muted" style="font-size:12.5px;align-self:center;margin-left:6px">Anything you leave out comes from Night Hall.</span></div>
+      </div>
+      <div><div class="opt-label">Preview</div><div id="preview"></div></div>
+      <input type="file" id="fileboard" accept="image/*" multiple hidden>
+      <input type="file" id="filepieces" accept="image/*" multiple hidden>
+    </div>
+
+    <div class="section-head"><h2>Board</h2></div>
+    <div class="panel">
+      <div class="setting"><div class="txt"><div><b>Moving pieces</b></div><div>Drag a piece, or click it and then a square. Both always work.</div></div><div class="seg"><button class="on">Both</button><button>Drag only</button><button>Click only</button></div></div>
+      <div class="setting"><div class="txt"><div><b>Show legal moves</b></div><div>Dots on the squares the picked-up piece can go to.</div></div><div class="switch on"><i></i></div></div>
+      <div class="setting"><div class="txt"><div><b>Coordinates</b></div><div>Letters and numbers on the board edge.</div></div><div class="switch on"><i></i></div></div>
+      <div class="setting"><div class="txt"><div><b>Move animation</b></div><div>How fast pieces slide.</div></div><div class="seg"><button>Off</button><button class="on">Normal</button><button>Slow</button></div></div>
+    </div>
+  </div>`);
+  const FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R';
+  const grid = el.querySelector('#skins');
+  for (const s of [...SKINS, ...state.custom]) {
+    const card = $(`<div class="panel skin ${s.id === state.skin ? 'on' : ''}"><div class="meta"><b>${s.name}</b><span class="tag">${s.tag}</span></div></div>`);
+    card.prepend(sized(makeBoard(s, { pos: parseFen(FEN), last: ['g8', 'f6'], coords: false }), 236));
+    card.addEventListener('click', () => { state.skin = s.id; show(); });
+    grid.appendChild(card);
+  }
+  el.querySelector('#preview').appendChild(sized(makeBoard(draftSkin(), {
+    pos: parseFen(FEN), last: ['g8', 'f6'],
+    onMove(from, to, st) { st.pos[to] = st.pos[from]; delete st.pos[from]; st.last = [from, to]; },
+  }), 380));
+
+  // Drop zones: click to choose files, or drag files onto them.
+  for (const [zone, input, handler] of [['#dropboard', '#fileboard', importBoard], ['#droppieces', '#filepieces', importPieces]]) {
+    const z = el.querySelector(zone), i = el.querySelector(input);
+    z.addEventListener('click', () => i.click());
+    i.addEventListener('change', () => handler(i.files));
+    z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); });
+    z.addEventListener('dragleave', () => z.classList.remove('over'));
+    z.addEventListener('drop', async e => { e.preventDefault(); handler(await droppedFiles(e.dataTransfer)); });
+  }
+  el.querySelector('#skinname').addEventListener('input', e => { d.name = e.target.value; });
+  el.querySelector('#example').addEventListener('click', async () => {
+    const ex = exampleFiles(); d.name = d.name || 'Teal tournament';
+    await importBoard(ex.board); await importPieces(ex.pieces);
+  });
+  el.querySelector('#clearskin').addEventListener('click', () => { state.draft = { name: '', board: null, tiles: null, images: {} }; show(); });
+  el.querySelector('#saveskin').addEventListener('click', () => {
+    const skin = { ...draftSkin(), id: 'custom' + state.custom.length };
+    state.custom.push(skin); SKIN_BY_ID[skin.id] = skin; state.skin = skin.id;
+    state.draft = { name: '', board: null, tiles: null, images: {} }; show();
+  });
+  return el;
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+
+const LOOKS = [
+  { id: 'classic', name: 'Classic', skin: 'night', swatch: ['#13161d', '#1a1e27', '#e3b34f', '#eef0f4'], desc: 'Today\'s look: navy, ivory and brass.' },
+  { id: 'pixel', name: 'Pixel arcade', skin: 'pixel', swatch: ['#1d1430', '#2c1f45', '#e8a33c', '#f4e7c6'], desc: 'Plum and gold, pixel frames, pixel font and sprite icons.' },
+  { id: 'analog', name: 'Analog scoresheet', skin: 'walnut', swatch: ['#f4ecdc', '#fbf6ea', '#6b4426', '#a8321f'], desc: 'Cream paper, walnut, serif titles, a ruled move sheet.' },
+  { id: 'swiss', name: 'Minimal Swiss', skin: 'swiss', swatch: ['#ffffff', '#f2f2f2', '#111111', '#e63322'], desc: 'White, black and one red accent. Big titles, thin rules, lots of space.' },
+];
+state.look = new URLSearchParams(location.search).get('look') || 'classic';
+function setLook(id) {
+  const l = LOOKS.find(x => x.id === id); if (!l) return;
+  state.look = id; state.skin = l.skin; win.dataset.look = id;
+  document.querySelectorAll('#looks button').forEach(b => b.classList.toggle('on', b.dataset.lookPick === id));
+  show();
+}
+looks.insertAdjacentHTML('beforeend', LOOKS.map(l => `<button data-look-pick="${l.id}">${l.name}</button>`).join(''));
+
+const SCREENS = { home, games, review, play, puzzles, appearance };
+function show() {
+  content.replaceChildren(SCREENS[state.screen]());
+  document.querySelectorAll('.nav').forEach(n => n.classList.toggle('on', n.dataset.screen === state.screen));
+}
+document.addEventListener('click', e => {
+  const lk = e.target.closest('[data-look-pick]'); if (lk) { setLook(lk.dataset.lookPick); return; }
+  const go = e.target.closest('[data-go]'); if (go) { state.screen = go.dataset.go; show(); return; }
+  const nav = e.target.closest('.nav'); if (nav) { state.screen = nav.dataset.screen; show(); return; }
+  const th = e.target.closest('.theme-toggle button');
+  if (th) { document.getElementById('win').dataset.theme = th.dataset.theme;
+    document.querySelectorAll('.theme-toggle button').forEach(b => b.classList.toggle('on', b === th)); return; }
+  const st = e.target.closest('[data-step]'); if (st) { state.ply = Math.max(0, Math.min(GAME.length, state.ply + +st.dataset.step)); show(); return; }
+  const mv = e.target.closest('[data-ply]'); if (mv) { state.ply = +mv.dataset.ply; show(); return; }
+  const pm = e.target.closest('[data-pm]'); if (pm) { state.playMode = pm.dataset.pm; show(); return; }
+  const md = e.target.closest('[data-mode]'); if (md) { state.lobby.mode = +md.dataset.mode; if (state.lobby.mode === 0 && state.lobby.tc > 3) state.lobby.tc = 0; show(); return; }
+  const tc = e.target.closest('[data-tc]'); if (tc && !tc.classList.contains('off')) { state.lobby.tc = +tc.dataset.tc; show(); return; }
+  if (e.target.closest('#rated')) { state.lobby.rated = !state.lobby.rated; show(); }
+});
+document.addEventListener('keydown', e => {
+  if (state.screen !== 'review') return;
+  if (e.key === 'ArrowLeft') { state.ply = Math.max(0, state.ply - 1); show(); }
+  if (e.key === 'ArrowRight') { state.ply = Math.min(GAME.length, state.ply + 1); show(); }
+  if (e.key === 'n' || e.key === 'N') { state.ply = 17; show(); }
+});
+if (location.search.includes('light')) document.querySelector('.theme-toggle [data-theme=light]').click();
+setLook(state.look);
+</script>
+</body>
+</html>
