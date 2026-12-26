@@ -62,8 +62,8 @@ struct Anim {
     /// Pieces taken by the move: they fade out under the arriving piece.
     fading: Vec<(Square, Piece)>,
     start: Option<Instant>,
-    /// The next change was a drag-and-drop: the piece is already there.
-    skip_next: bool,
+    /// A piece dropped by dragging is already on its square: that move doesn't slide.
+    dropped: Option<(Square, Square)>,
 }
 
 /// Works out which pieces moved between two boards. None when it does not look
@@ -398,7 +398,7 @@ impl ChessApp {
             match to {
                 Some(to) if to != d.from && self.board_targets(d.kind, d.from).iter().any(|(t, _)| *t == to) => {
                     // The dropped piece is already on its square: don't slide it there.
-                    self.board.anim.borrow_mut().skip_next = true;
+                    self.board.anim.borrow_mut().dropped = Some((d.from, to));
                     self.board_try(d.kind, d.from, to, cx);
                 }
                 // Dropped back or off the board: the piece goes home and stays selected.
@@ -507,13 +507,15 @@ impl ChessApp {
             let changed = a.shown.as_ref().map(|(b, f)| (b != cur, *f != flipped));
             match changed {
                 Some((true, false)) => {
-                    let found = if self.board.animate && !a.skip_next && !cx.reduce_motion() {
+                    let found = if self.board.animate && !cx.reduce_motion() {
                         a.shown.as_ref().and_then(|(old, _)| find_slides(old, cur))
                     } else {
                         None
                     };
                     match found {
-                        Some((sl, fa)) => {
+                        Some((mut sl, fa)) => {
+                            let dropped = a.dropped;
+                            sl.retain(|s| dropped != Some((s.from, s.to)));
                             a.slides = sl;
                             a.fading = fa;
                             a.start = Some(now);
@@ -524,7 +526,7 @@ impl ChessApp {
                             a.start = None;
                         }
                     }
-                    a.skip_next = false;
+                    a.dropped = None;
                     a.shown = Some((cur.clone(), flipped));
                 }
                 Some((_, true)) | None => {

@@ -1329,6 +1329,7 @@ impl ChessApp {
             div()
                 .id(id)
                 .flex_1()
+                .min_w_0()
                 .on_click(cx.listener(move |t, _: &ClickEvent, _, cx| {
                     t.watch.field = n;
                     cx.notify();

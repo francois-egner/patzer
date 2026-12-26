@@ -1095,7 +1095,7 @@ impl ChessApp {
                     .items_center()
                     .gap(u(16.))
                     .child(img(crate::skins::piece_image(&crate::skins::current(), Role::Knight, Color::White, 40.)).size(u(40.)))
-                    .child(div().flex_1().text_size(u(16.)).child(text.clone()))
+                    .child(div().flex_1().min_w_0().text_size(u(16.)).child(text.clone()))
                     .child(button("cancel-wait", "Cancel", false).on_click(
                         cx.listener(|t, _: &ClickEvent, _, cx| t.cancel_wait(cx)),
                     )),
@@ -1294,7 +1294,7 @@ impl ChessApp {
                         .items_center()
                         .gap(u(12.))
                         .child(avatar(&c.from, false))
-                        .child(div().flex_1().child(format!(
+                        .child(div().flex_1().min_w_0().child(format!(
                             "{}{rating} challenges you: {} {}, {}",
                             c.from,
                             c.time,
@@ -1656,7 +1656,7 @@ impl ChessApp {
                     banner()
                         .border(bw())
                         .border_color(rgb(th().brass))
-                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(format!("{opp} offers a draw.")))
+                        .child(div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).child(format!("{opp} offers a draw.")))
                         .child(button("draw-acc", "Accept", true).h(u(30.)).on_click(cx.listener(
                             |t, _: &ClickEvent, _, _| t.send_board_action("draw/yes".into()),
                         )))
@@ -1674,7 +1674,7 @@ impl ChessApp {
                         banner()
                             .border(bw())
                             .border_color(rgb(th().brass))
-                            .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(format!("{opp} asks to take back a move.")))
+                            .child(div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).child(format!("{opp} asks to take back a move.")))
                             .child(button("tb-acc", "Accept", true).h(u(30.)).on_click(cx.listener(
                                 |t, _: &ClickEvent, _, _| t.send_board_action("takeback/yes".into()),
                             )))
@@ -1758,7 +1758,7 @@ impl ChessApp {
                 panel = panel.child(
                     banner()
                         .bg(hex_alpha(th().loss, 0.12))
-                        .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(q))
+                        .child(div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).child(q))
                         .child(button("confirm-yes", yes, true).h(u(30.)).on_click(cx.listener(
                             |t, _: &ClickEvent, _, cx| t.confirm_action(cx),
                         )))
@@ -1834,7 +1834,7 @@ impl ChessApp {
                 } else {
                     line.child(div().font_weight(FontWeight::SEMIBOLD).child(c.user.clone()))
                         .children((c.room == "spectator").then(|| div().text_color(rgb(th().faint)).child("(spectator)")))
-                        .child(div().child(c.text.clone()))
+                        .child(div().min_w_0().child(c.text.clone()))
                 });
             }
             let typing = l.typing;
@@ -1855,7 +1855,9 @@ impl ChessApp {
                 .child(if l.draft.is_empty() {
                     div().text_color(rgb(th().muted)).child(if typing { "Type, then press Enter" } else { "Click to write a message" })
                 } else {
-                    div().text_color(rgb(th().text)).child(l.draft.clone())
+                    // The end of a long line stays in view, next to the caret.
+                    div().flex().min_w_0().overflow_hidden().justify_end().whitespace_nowrap().text_color(rgb(th().text))
+                        .child(div().flex_shrink_0().child(l.draft.clone()))
                 })
                 .children(typing.then(|| div().w(u(2.)).h(u(16.)).ml(u(1.)).bg(rgb(th().brass))))
                 .on_click(cx.listener(|t, _: &ClickEvent, _, cx| {

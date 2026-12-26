@@ -1129,7 +1129,7 @@ impl ChessApp {
                 let o = bounds.origin;
                 let w: f32 = bounds.size.width.into();
                 let h: f32 = bounds.size.height.into();
-                window.paint_quad(fill(bounds, rgb(th().graph_bg)));
+                window.paint_quad(fill(bounds, rgb(th().surface)));
                 let xy = |d: i64, r: u32| {
                     let x = (d - x0) as f32 / (x1 - x0) as f32 * (w - 16.0) + 8.0;
                     let y = h - 10.0 - (r as f32 - y0) / (y1 - y0).max(1.0) * (h - 20.0);

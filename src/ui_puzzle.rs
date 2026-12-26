@@ -1245,7 +1245,7 @@ impl ChessApp {
                     .flex()
                     .items_center()
                     .gap(u(8.))
-                    .child(div().flex_1().text_size(u(14.)).font_weight(FontWeight::SEMIBOLD).child(t.name.clone()))
+                    .child(div().flex_1().min_w_0().text_size(u(14.)).font_weight(FontWeight::SEMIBOLD).child(t.name.clone()))
                     .child(buttons),
             )
             .child(bar(r.win_percent() as f32 / 100.0, color))

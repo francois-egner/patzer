@@ -1680,7 +1680,7 @@ impl ChessApp {
                     .text_color(rgb(th().faint))
                     .child(div().w(u(56.)).child("Move"))
                     .child(div().w(u(64.)).child("Games"))
-                    .child(div().w(u(40.)).child(if db == Db::Player { "Opp." } else { "Rating" }))
+                    .child(div().w(u(48.)).child(if db == Db::Player { "Opp." } else { "Rating" }))
                     .child(div().flex_1().child("White · draw · black")),
             );
             for (i, m) in data.moves.iter().enumerate() {
@@ -1733,7 +1733,7 @@ impl ChessApp {
                                 .child(div().text_size(u(12.)).child(fmt_count(m.total())))
                                 .child(div().text_size(u(10.)).text_color(rgb(th().faint)).child(format!("{share:.0}%"))),
                         )
-                        .child(div().w(u(40.)).text_size(u(12.)).text_color(rgb(th().muted)).child(if m.rating > 0 {
+                        .child(div().w(u(48.)).text_size(u(12.)).text_color(rgb(th().muted)).child(if m.rating > 0 {
                             m.rating.to_string()
                         } else {
                             "–".into()

@@ -265,7 +265,11 @@ fn role_name(role: Role) -> &'static str {
 /// True when the moved piece can be taken for less than it is worth (a sacrifice).
 fn is_sacrifice(before: &Chess, after: &Chess, m: Move) -> bool {
     let to = m.to();
-    let moved_value = piece_value(m.promotion().unwrap_or(m.role()));
+    // A promotion risks only the pawn, not a whole queen.
+    if m.promotion().is_some() {
+        return false;
+    }
+    let moved_value = piece_value(m.role());
     if moved_value < 3 || moved_value >= 100 {
         return false;
     }
@@ -420,7 +424,8 @@ pub fn build_review(game: ParsedGame, analysis: &[Vec<EngineLine>]) -> GameRevie
 
     let acc = |c: Color| {
         let v: Vec<f64> = moves.iter().filter(|m| m.color == c).map(|m| m.accuracy).collect();
-        if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 }
+        // A side that never moved lost nothing.
+        if v.is_empty() { 100.0 } else { v.iter().sum::<f64>() / v.len() as f64 }
     };
     let accuracy = [acc(Color::White), acc(Color::Black)];
     GameReview { positions: game.positions, moves, evals, opening: game.opening, accuracy }
@@ -580,7 +585,11 @@ fn and_list(items: &[String]) -> String {
 
 /// Why the played move loses material, using the opponent's best answer.
 fn explain_loss(before: &Chess, after: &Chess, m: Move, reply: &[Move], mover: Color, drop: f64) -> Option<String> {
-    let (net, caps) = material_along(after, reply, mover);
+    let (mut net, caps) = material_along(after, reply, mover);
+    // Taking straight back answers the move's own capture: that is a trade, not a loss.
+    if reply.first().is_some_and(|r| r.to() == m.to()) {
+        net += m.capture().map(piece_value).unwrap_or(0);
+    }
     if net > -2 || !fits_eval(-net, drop) {
         return None;
     }

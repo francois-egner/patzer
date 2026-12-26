@@ -547,9 +547,17 @@ impl ChessApp {
                 return;
             }
         };
+        if self.play.in_running_game() {
+            self.error = Some("Finish your game first: Lichess forbids engine help while you play.".into());
+            cx.notify();
+            return;
+        }
         self.error = None;
         let n = parsed.positions.len();
         let id = game.id();
+        // This review replaces any that is still running.
+        self.cancel.store(true, Ordering::Relaxed);
+        self.cancel = Arc::new(AtomicBool::new(false));
 
         if let Some(lines) = storage::load_analysis(&id, n) {
             self.show_review(game, user, review::build_review(parsed, &lines), cx);
@@ -566,7 +574,6 @@ impl ChessApp {
             })
             .collect();
         self.progress = Arc::new(AtomicUsize::new(0));
-        self.cancel = Arc::new(AtomicBool::new(false));
         self.progress_total = n;
         self.screen = Screen::Analyzing {
             title: format!("{} vs {}", game.white.username, game.black.username),
@@ -575,6 +582,7 @@ impl ChessApp {
 
         let (tx, rx) = std::sync::mpsc::channel();
         let (progress, cancel) = (self.progress.clone(), self.cancel.clone());
+        let mine = cancel.clone();
         std::thread::spawn(move || {
             let _ = tx.send(engine::analyse_game(jobs, progress, cancel));
         });
@@ -589,14 +597,19 @@ impl ChessApp {
                 }
             };
             let _ = this.update(cx, |this, cx| {
+                if let Ok(lines) = &result {
+                    storage::save_analysis(&id, lines);
+                }
+                // Replaced by a newer review, or the user has gone elsewhere: stay there.
+                if !Arc::ptr_eq(&this.cancel, &mine) || !matches!(this.screen, Screen::Analyzing { .. }) {
+                    return;
+                }
                 match result {
-                    Ok(lines) => {
-                        storage::save_analysis(&id, &lines);
-                        this.show_review(game, user, review::build_review(parsed, &lines), cx);
-                    }
-                    Err(e) if e == "cancelled" => this.screen = Screen::Games,
+                    Ok(lines) => this.show_review(game, user, review::build_review(parsed, &lines), cx),
                     Err(e) => {
-                        this.error = Some(e);
+                        if e != "cancelled" {
+                            this.error = Some(e);
+                        }
                         this.screen = Screen::Games;
                     }
                 }
@@ -663,7 +676,8 @@ impl ChessApp {
 
     fn next_mistake(&mut self, cx: &mut Context<Self>) {
         let Some(r) = self.review.as_mut() else { return };
-        let me = if r.flipped { Color::Black } else { Color::White };
+        // "My" mistakes, however the board is turned.
+        let me = if r.game.user_is_white(&r.user) { Color::White } else { Color::Black };
         let start = r.cur; // moves[start] is the move into position start+1
         let found = r
             .review
@@ -773,7 +787,9 @@ fn text_field(text: &str, placeholder: &str, active: bool) -> gpui::Div {
     let content = if text.is_empty() {
         div().text_color(rgb(th().muted)).child(placeholder.to_string())
     } else {
-        div().text_color(rgb(th().text)).child(text.to_string())
+        // A long entry shows its end, where the typing happens.
+        div().flex().min_w_0().overflow_hidden().justify_end().whitespace_nowrap().text_color(rgb(th().text))
+            .child(div().flex_shrink_0().child(text.to_string()))
     };
     div()
         .flex()
@@ -999,7 +1015,7 @@ impl ChessApp {
             }
             if let Some(next) = m.best_line.get(k) {
                 if let Some(f) = next.from() {
-                    ar.push(Arrow { from: f, to: next.to(), color: hex_alpha(th().brass, 0.9) });
+                    ar.push(Arrow { from: f, to: next.to(), color: hex_alpha(0x4fb36a, 0.9) });
                 }
             }
             (p, hl, None, ar, rv.evals[cur - 1])
@@ -1635,7 +1651,7 @@ impl ChessApp {
                     },
                 )))
                 .child(div().text_size(u(14.)).font_weight(FontWeight::SEMIBOLD).child(title))
-                .child(div().text_color(rgb(th().muted)).text_size(u(13.)).child(opening))
+                .child(div().min_w_0().truncate().text_color(rgb(th().muted)).text_size(u(13.)).child(opening))
                 .child(drag())
                 .child(button("to-analysis", "Analysis board", false).h(u(30.)).on_click(cx.listener(
                     |t, _: &ClickEvent, _, cx| t.explore_from_review(cx),
