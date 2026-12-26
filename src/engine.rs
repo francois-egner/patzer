@@ -73,6 +73,10 @@ pub struct EngineLine {
     pub pv: Vec<String>,
 }
 
+/// The strengths Stockfish can limit itself to.
+const MIN_ELO: u32 = 1320;
+const MAX_ELO: u32 = 3190;
+
 pub struct Engine {
     child: Child,
     stdin: ChildStdin,
@@ -145,6 +149,27 @@ impl Engine {
                 return Ok(());
             }
         }
+    }
+
+    /// Choose a move as an opponent of limited strength (`elo` on Stockfish's own scale,
+    /// None for full strength). Returns the move in UCI notation.
+    pub fn choose_move(&mut self, fen: &str, elo: Option<u32>, ms: u32) -> Result<String, String> {
+        if let Some(e) = elo {
+            self.send("setoption name UCI_LimitStrength value true")?;
+            self.send(&format!("setoption name UCI_Elo value {}", e.clamp(MIN_ELO, MAX_ELO)))?;
+        }
+        self.send(&format!("position fen {fen}"))?;
+        self.send(&format!("go movetime {ms}"))?;
+        let best = loop {
+            let line = self.read_line()?;
+            if let Some(rest) = line.strip_prefix("bestmove") {
+                break rest.split_whitespace().next().unwrap_or("").to_string();
+            }
+        };
+        if elo.is_some() {
+            self.send("setoption name UCI_LimitStrength value false")?;
+        }
+        if best.is_empty() || best == "(none)" { Err("Stockfish found no move.".into()) } else { Ok(best) }
     }
 
     /// Analyse a position. Returns up to 2 lines, best first, evals from White's view.

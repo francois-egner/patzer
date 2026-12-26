@@ -920,6 +920,28 @@ impl ChessApp {
         self.explore.flipped
     }
 
+    /// Opens the analysis board on a line of moves from the normal start.
+    pub(super) fn explore_line(&mut self, moves: &[Move], flipped: bool, cx: &mut Context<Self>) {
+        let ucis: Vec<String> = moves.iter().map(|m| crate::mistakes::uci(*m)).collect();
+        self.explore_position_line(Chess::default(), &ucis, flipped, cx);
+    }
+
+    /// Opens the analysis board on moves (UCI) played from `start`.
+    pub(super) fn explore_position_line(&mut self, start: Chess, moves: &[String], flipped: bool, cx: &mut Context<Self>) {
+        let mut tree = Tree::new(start);
+        let mut at = 0;
+        for u in moves {
+            let Some(m) = uci_to_move(&tree.nodes[at].pos, u) else { break };
+            at = tree.play(at, m);
+        }
+        self.open_explore(cx);
+        self.ex_load_tree(tree, None, false, cx);
+        self.explore.flipped = flipped;
+        self.explore.tab = Tab::Moves;
+        self.explore.note = None;
+        self.ex_goto(at, cx);
+    }
+
     /// From the review screen: open the analysis board at the shown position of the game.
     pub(super) fn explore_from_review(&mut self, cx: &mut Context<Self>) {
         let Some(r) = self.review.as_ref() else {
@@ -1081,6 +1103,10 @@ impl ChessApp {
                 t.ex_goto(end, cx);
             })))
             .child(div().flex_1())
+            .child(button("ex-play-on", "Play on from here", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
+                let (pos, flipped) = (t.explore.pos().clone(), t.explore.flipped);
+                t.offline_from(pos, !flipped, cx);
+            })))
             .child(button("ex-flip", "Flip board", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
                 t.explore.flipped = !t.explore.flipped;
                 cx.notify();
@@ -1392,6 +1418,26 @@ impl ChessApp {
             })))
         });
 
+        // Lines from the normal start can go into your openings.
+        let save_line = (cur != 0 && *tree.root_pos() == Chess::default()).then(|| {
+            let b = |id: &'static str, label: &'static str, c: Color| {
+                button(id, label, false).h(u(28.)).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| {
+                    let tree = &t.explore.tree;
+                    let moves: Vec<Move> = tree.path(t.explore.cur).into_iter().filter_map(|i| tree.nodes[i].mv).collect();
+                    let text = t.save_opening_line(c, &moves);
+                    t.ex_set_note(text, false);
+                    cx.notify();
+                }))
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap(u(6.))
+                .child(div().flex_1().text_size(u(12.)).text_color(rgb(th().muted)).child("Save this line to your openings"))
+                .child(b("ex-save-w", "As White", Color::White))
+                .child(b("ex-save-b", "As Black", Color::Black))
+        });
+
         let fen_active = ex.field == Some(Field::Fen);
         let fen_shown = if fen_active { ex.fen_text.clone() } else { ex.fen() };
         let fen_field = div()
@@ -1453,6 +1499,7 @@ impl ChessApp {
             .child(list)
             .children(comment)
             .children(variation_actions.map(|r| div().px(u(10.)).pt(u(8.)).child(r)))
+            .children(save_line.map(|r| div().px(u(10.)).pt(u(8.)).child(r)))
             .child(tools)
     }
 

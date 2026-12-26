@@ -305,7 +305,7 @@ pub fn fetch_recent_games(
     }
     // Ask for a few extra: aborted games and variants are skipped.
     let url = format!(
-        "{HOST}/api/games/user/{user}?max={}&pgnInJson=true&finished=true",
+        "{HOST}/api/games/user/{user}?max={}&pgnInJson=true&clocks=true&finished=true",
         max_games + 20
     );
     let mut req = agent().get(&url).set("Accept", "application/x-ndjson");

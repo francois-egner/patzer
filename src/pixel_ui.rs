@@ -28,6 +28,11 @@ const ICONS: [&[u8]; 10] = [
     png!("icon-events"),
 ];
 
+/// Whether icon number `i` has a sprite.
+pub fn has_icon(i: usize) -> bool {
+    i < ICONS.len()
+}
+
 /// In the order of `Class::ALL`.
 const BADGES: [&[u8]; 10] = [
     png!("badge-brilliant"),
