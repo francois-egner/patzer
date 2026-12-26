@@ -4,7 +4,7 @@
 //! pixel size, so vector skins stay sharp and pixel skins keep hard edges.
 
 use crate::art;
-use gpui::{Hsla, Image, ImageFormat, rgba};
+use gpui::{Hsla, Image, ImageFormat, ImageSource, RenderImage, SvgRenderer, rgba};
 use shakmaty::{Color, Role};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -837,23 +837,47 @@ fn cached(key: Key, make: impl FnOnce() -> String) -> Arc<Image> {
     img
 }
 
+/// Set once at start. With it, boards and pieces are decoded before they are drawn.
+static SVG: OnceLock<SvgRenderer> = OnceLock::new();
+
+pub fn set_svg_renderer(renderer: SvgRenderer) {
+    let _ = SVG.set(renderer);
+}
+
+/// GPUI decodes an `Image` in the background and draws nothing until it is done, which shows as
+/// a flat board after a switch. A decoded picture is drawn in the same frame.
+fn ready(image: Arc<Image>) -> ImageSource {
+    static DECODED: OnceLock<Mutex<HashMap<u64, Arc<RenderImage>>>> = OnceLock::new();
+    let Some(renderer) = SVG.get() else { return image.into() };
+    let mut map = DECODED.get_or_init(Default::default).lock().unwrap();
+    if let Some(i) = map.get(&image.id()) {
+        return i.clone().into();
+    }
+    let Ok(decoded) = image.to_image_data(renderer.clone()) else { return image.into() };
+    if map.len() > 600 {
+        map.clear();
+    }
+    map.insert(image.id(), decoded.clone());
+    decoded.into()
+}
+
 /// The board squares for a board `size` layout pixels wide.
-pub fn board_image(skin: &Skin, size: f32) -> Arc<Image> {
+pub fn board_image(skin: &Skin, size: f32) -> ImageSource {
     let px = crate::badges::device_px(size);
-    cached((skin.id.clone(), 0, px), || board_svg(skin, px))
+    ready(cached((skin.id.clone(), 0, px), || board_svg(skin, px)))
 }
 
 /// One piece for a `size`-pixel slot.
-pub fn piece_image(skin: &Skin, role: Role, color: Color, size: f32) -> Arc<Image> {
+pub fn piece_image(skin: &Skin, role: Role, color: Color, size: f32) -> ImageSource {
     if let Art::Painted(id) = &skin.art {
         let c = if color == Color::White { 'w' } else { 'b' };
         if let Some(i) = art::sized(&format!("skins/{id}/{c}{}", role_char(role)), size) {
-            return i;
+            return ready(i);
         }
     }
     let px = crate::badges::device_px(size);
     let k = 1 + role_index(role) as u8 + if color == Color::White { 0 } else { 6 };
-    cached((skin.id.clone(), k, px), || piece_svg(skin, role, color, px))
+    ready(cached((skin.id.clone(), k, px), || piece_svg(skin, role, color, px)))
 }
 
 #[cfg(test)]
@@ -869,7 +893,7 @@ mod tests {
         assert_eq!(board_id(), "walnut");
         assert_eq!(pieces_id(), "pixel");
         assert_eq!(k.id, "walnut+pixel");
-        assert!(matches!(&k.art, Art::Painted(id) if id == "pixel"));
+        assert!(matches!(k.art, Art::Pixel { .. }));
         // Picking the whole skin again drops the mix.
         set_current("night");
         set_pieces("");

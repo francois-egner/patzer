@@ -570,7 +570,7 @@ impl ChessApp {
         }
 
         let dragging = self.board.drag.as_ref().filter(|d| d.moved && Some(d.kind) == active);
-        let pad = s * 0.06;
+        let pad = s * 0.02;
         let piece_at = |p: Piece, x: f32, y: f32| {
             img(skins::piece_image(&skin, p.role, p.color, s - 2.0 * pad))
                 .absolute()

@@ -1709,10 +1709,12 @@ impl Render for ChessApp {
 
 pub fn open_main_window(cx: &mut App) {
     load_fonts(cx);
+    crate::skins::set_svg_renderer(cx.svg_renderer());
     let bounds = Bounds::centered(None, size(px(DESIGN_W), px(DESIGN_H)), cx);
     cx.open_window(
         gpui::WindowOptions {
-            window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+            // Fills the screen; the interface scales with the window.
+            window_bounds: Some(gpui::WindowBounds::Maximized(bounds)),
             window_min_size: Some(size(px(980.), px(640.))),
             titlebar: Some(gpui::TitlebarOptions {
                 title: Some("Chess Review".into()),
