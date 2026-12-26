@@ -1,4 +1,4 @@
-# Chess Review
+# Patzer
 
 A free, native macOS app (Rust + GPUI) that reviews your chess.com and Lichess games move by move with Stockfish, and lets you play live games on Lichess.
 
@@ -6,11 +6,11 @@ A free, native macOS app (Rust + GPUI) that reviews your chess.com and Lichess g
 
 ```bash
 brew install stockfish        # once, if not installed
-./scripts/bundle.sh           # builds dist/Chess Review.app
-open "dist/Chess Review.app"
+./scripts/bundle.sh           # builds dist/Patzer.app
+open "dist/Patzer.app"
 ```
 
-Drag `dist/Chess Review.app` into `/Applications` to keep it.
+Drag `dist/Patzer.app` into `/Applications` to keep it.
 
 ## Use it
 
@@ -161,9 +161,9 @@ Eight boards and piece sets: Night Hall, Walnut Club, Pixel Arcade, Handheld, Du
 
 ## Data
 
-Saved in `~/Library/Application Support/ChessAnalyzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `openings.json`, `insights.json` and `offline.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain under `local.chessreview.app.lichess`.
+Saved in `~/Library/Application Support/Patzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `openings.json`, `insights.json` and `offline.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain under `local.patzer.app.lichess`.
 
-Set `CHESS_REVIEW_DATA_DIR=/some/folder` to use another data folder (for testing). In that mode the Lichess key is stored as a file in that folder instead of the Keychain.
+Set `PATZER_DATA_DIR=/some/folder` to use another data folder (for testing). In that mode the Lichess key is stored as a file in that folder instead of the Keychain.
 
 ## Develop
 
@@ -173,19 +173,19 @@ cargo run
 ./scripts/dev.sh   # runs the app, rebuilds and restarts it on every save
 ```
 
-`dev.sh` uses its own data folder (`ChessAnalyzer-dev`), so sign in to Lichess once there if you need it.
+`dev.sh` uses its own data folder (`Patzer-dev`), so sign in to Lichess once there if you need it.
 
 ## Versions and releases
 
 `CHANGELOG.md` lists what changed in each version. Its top entry, `Cargo.toml` and `Cargo.lock` must have the same version (check with `.github/scripts/check-version.sh`; `cargo check` updates the lock file).
 
-`publish` is the main branch. GitHub Actions tests every push and pull request to it. After a push it also builds the app, and if the version has no release yet, it creates one under **Releases**: the changelog entries since the last release, and `Chess-Review-<version>-macos-arm64.zip` to download. To publish a new version, add an entry on top of `CHANGELOG.md`, set the same version in `Cargo.toml`, and push.
+`publish` is the main branch. GitHub Actions tests every push and pull request to it. After a push it also builds the app, and if the version has no release yet, it creates one under **Releases**: the changelog entries since the last release, and `Patzer-<version>-macos-arm64.zip` to download. To publish a new version, add an entry on top of `CHANGELOG.md`, set the same version in `Cargo.toml`, and push.
 
 That build is not notarized: on another Mac, right-click the app and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
 
 ## Notarized build
 
-`./scripts/release.sh` builds `dist/Chess-Review-<version>.dmg`, signed and notarized by Apple, so other Macs open it without a warning. The version comes from `Cargo.toml`.
+`./scripts/release.sh` builds `dist/Patzer-<version>.dmg`, signed and notarized by Apple, so other Macs open it without a warning. The version comes from `Cargo.toml`.
 
 One-time setup:
 
@@ -194,7 +194,7 @@ One-time setup:
 3. Create an app-specific password at [account.apple.com](https://account.apple.com), then save the notary login in the Keychain (it asks for the password):
 
 ```bash
-xcrun notarytool store-credentials chess-review --apple-id YOUR_APPLE_ID --team-id YOUR_TEAM_ID
+xcrun notarytool store-credentials patzer --apple-id YOUR_APPLE_ID --team-id YOUR_TEAM_ID
 ```
 
 The app is built for Apple silicon. Players need Stockfish from Homebrew: it is not part of the app.

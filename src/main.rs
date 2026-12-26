@@ -26,17 +26,18 @@ mod ui;
 use gpui::{App, KeyBinding, Menu, MenuItem, actions};
 use gpui_platform::application;
 
-actions!(chess_review, [Quit]);
+actions!(patzer, [Quit]);
 
 fn main() {
+    storage::move_old_data();
     application().run(|cx: &mut App| {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         // Cmd+Q, plus the standard app menu that shows it.
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
         cx.set_menus(vec![Menu {
-            name: "Chess Review".into(),
-            items: vec![MenuItem::action("Quit Chess Review", Quit)],
+            name: "Patzer".into(),
+            items: vec![MenuItem::action("Quit Patzer", Quit)],
             disabled: false,
         }]);
         ui::open_main_window(cx);

@@ -28,7 +28,7 @@ NOTES="$(mktemp)"
 
 ## Download
 
-Get \`Chess-Review-$VERSION-macos-arm64.zip\` below: macOS 12 or newer, Apple silicon. Unzip it and drag **Chess Review** into Applications.
+Get \`Patzer-$VERSION-macos-arm64.zip\` below: macOS 12 or newer, Apple silicon. Unzip it and drag **Patzer** into Applications.
 
 - Stockfish is needed for reviews: \`brew install stockfish\`
 - The app is not notarized by Apple. Right-click it and pick **Open** the first time, or allow it in System Settings → Privacy & Security.

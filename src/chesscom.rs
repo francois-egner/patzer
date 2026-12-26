@@ -4,7 +4,7 @@ use crate::games::{self, Source};
 use serde::Deserialize;
 use shakmaty::Color;
 
-const UA: &str = concat!("ChessAnalyzer/", env!("CARGO_PKG_VERSION"), " (personal desktop game review tool)");
+const UA: &str = concat!("Patzer/", env!("CARGO_PKG_VERSION"), " (personal desktop game review tool)");
 
 #[derive(Clone, Debug, Deserialize)]
 struct Player {

@@ -2,10 +2,10 @@
 # Builds the file to publish: a signed and notarized disk image other Macs open without a warning.
 # One-time setup: see "Notarized build" in README.md.
 #   SIGN_ID         certificate name, when there is more than one Developer ID
-#   NOTARY_PROFILE  name of the saved notary login (default: chess-review)
+#   NOTARY_PROFILE  name of the saved notary login (default: patzer)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-PROFILE="${NOTARY_PROFILE:-chess-review}"
+PROFILE="${NOTARY_PROFILE:-patzer}"
 
 # Check the setup before the long build.
 if [ -z "${SIGN_ID:-}" ]; then
@@ -28,10 +28,10 @@ echo "Signing as: $SIGN_ID"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 SIGN_ID="$SIGN_ID" OUT="$WORK" ./scripts/bundle.sh
-APP="$WORK/Chess Review.app"
+APP="$WORK/Patzer.app"
 VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
 mkdir -p dist
-DMG="dist/Chess-Review-$VERSION.dmg"
+DMG="dist/Patzer-$VERSION.dmg"
 
 notarize() {
   xcrun notarytool submit "$1" --keychain-profile "$PROFILE" --wait | tee "$WORK/notary.log"
@@ -48,9 +48,9 @@ notarize "$WORK/app.zip"
 xcrun stapler staple "$APP"
 
 mkdir "$WORK/dmg"
-ditto "$APP" "$WORK/dmg/Chess Review.app"
+ditto "$APP" "$WORK/dmg/Patzer.app"
 ln -s /Applications "$WORK/dmg/Applications"
-hdiutil create -volname "Chess Review" -srcfolder "$WORK/dmg" -format UDZO -ov "$DMG" >/dev/null
+hdiutil create -volname "Patzer" -srcfolder "$WORK/dmg" -format UDZO -ov "$DMG" >/dev/null
 codesign --force --timestamp --sign "$SIGN_ID" "$DMG"
 notarize "$DMG"
 xcrun stapler staple "$DMG"

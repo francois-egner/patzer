@@ -5,15 +5,21 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 # Separate data folder, so the installed app's data and Keychain entry are never touched.
-REAL="$HOME/Library/Application Support/ChessAnalyzer"
-export CHESS_REVIEW_DATA_DIR="${CHESS_REVIEW_DATA_DIR:-$HOME/Library/Application Support/ChessAnalyzer-dev}"
-mkdir -p "$CHESS_REVIEW_DATA_DIR"
+SUPPORT="$HOME/Library/Application Support"
+# Take over the folder from when the app was called Chess Review.
+if [ -d "$SUPPORT/ChessAnalyzer-dev" ] && [ ! -e "$SUPPORT/Patzer-dev" ]; then
+  mv "$SUPPORT/ChessAnalyzer-dev" "$SUPPORT/Patzer-dev"
+fi
+REAL="$SUPPORT/Patzer"
+[ -d "$REAL" ] || REAL="$SUPPORT/ChessAnalyzer"
+export PATZER_DATA_DIR="${PATZER_DATA_DIR:-$SUPPORT/Patzer-dev}"
+mkdir -p "$PATZER_DATA_DIR"
 # First run: start with the installed app's usernames and settings.
-if [ ! -e "$CHESS_REVIEW_DATA_DIR/config.json" ] && [ -e "$REAL/config.json" ]; then
-  cp "$REAL/config.json" "$CHESS_REVIEW_DATA_DIR/config.json"
+if [ ! -e "$PATZER_DATA_DIR/config.json" ] && [ -e "$REAL/config.json" ]; then
+  cp "$REAL/config.json" "$PATZER_DATA_DIR/config.json"
 fi
 
-STAMP="$(mktemp -t chess-review-dev)"
+STAMP="$(mktemp -t patzer-dev)"
 APP_PID=""
 
 stop_app() {
@@ -36,7 +42,7 @@ rebuild() {
   local start=$SECONDS
   if cargo build; then
     stop_app
-    target/debug/chess_analyzer &
+    target/debug/patzer &
     APP_PID=$!
     echo "[dev] running after $((SECONDS - start))s. Waiting for changes."
   else

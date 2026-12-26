@@ -14,8 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 pub(crate) const HOST: &str = "https://lichess.org";
-const UA: &str = concat!("ChessReview/", env!("CARGO_PKG_VERSION"), " (personal desktop chess app)");
-const CLIENT_ID: &str = "chess-review-desktop";
+const UA: &str = concat!("Patzer/", env!("CARGO_PKG_VERSION"), " (personal desktop chess app)");
+const CLIENT_ID: &str = "patzer-desktop";
 /// `puzzle:write` lets solved puzzles count toward the puzzle rating.
 /// The rest unlock studies, following, messages, teams and tournaments.
 pub const SCOPES: &str = "board:play challenge:read challenge:write puzzle:read puzzle:write study:read study:write follow:read follow:write msg:write team:read team:write tournament:write preference:read";
@@ -438,7 +438,7 @@ pub struct Account {
 
 fn reply(stream: &mut TcpStream, status: &str, text: &str) {
     let body = format!(
-        "<!doctype html><meta charset=utf-8><title>Chess Review</title>\
+        "<!doctype html><meta charset=utf-8><title>Patzer</title>\
          <body style=\"font:18px -apple-system,sans-serif;background:#0f1a2c;color:#f3eee2;\
          display:flex;align-items:center;justify-content:center;height:90vh\"><p>{text}</p>"
     );
@@ -494,7 +494,7 @@ fn wait_for_code(listener: &TcpListener, state: &str, cancel: &AtomicBool) -> Re
         }
         match query_param(&target, "code") {
             Some(code) => {
-                reply(&mut stream, "200 OK", "Signed in. You can close this tab and go back to Chess Review.");
+                reply(&mut stream, "200 OK", "Signed in. You can close this tab and go back to Patzer.");
                 return Ok(code);
             }
             None => reply(&mut stream, "400 Bad Request", "No sign-in code received."),

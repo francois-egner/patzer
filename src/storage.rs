@@ -4,21 +4,48 @@
 use crate::engine::EngineLine;
 use crate::games::Source;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Bump when analysis settings change so old cache files are ignored.
 const CACHE_VERSION: u32 = 1;
 
 /// Set to use another data folder (used for testing, so real data is never touched).
-const DATA_DIR_ENV: &str = "CHESS_REVIEW_DATA_DIR";
+const DATA_DIR_ENV: &str = "PATZER_DATA_DIR";
+/// Its name before the app was called Patzer.
+const OLD_DATA_DIR_ENV: &str = "CHESS_REVIEW_DATA_DIR";
+
+fn test_dir() -> Option<PathBuf> {
+    std::env::var_os(DATA_DIR_ENV).or_else(|| std::env::var_os(OLD_DATA_DIR_ENV)).map(PathBuf::from)
+}
+
+fn support_dir() -> PathBuf {
+    dirs::data_dir().unwrap_or_else(std::env::temp_dir)
+}
 
 pub fn data_dir() -> PathBuf {
-    let dir = match std::env::var_os(DATA_DIR_ENV) {
-        Some(d) => PathBuf::from(d),
-        None => dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("ChessAnalyzer"),
-    };
+    let dir = test_dir().unwrap_or_else(|| support_dir().join("Patzer"));
     let _ = std::fs::create_dir_all(dir.join("analysis"));
     dir
+}
+
+/// Takes over the data folder from when the app was called Chess Review. Call it before anything is read.
+pub fn move_old_data() {
+    if test_dir().is_none() {
+        move_folder(&support_dir().join("ChessAnalyzer"), &support_dir().join("Patzer"));
+    }
+}
+
+/// Renames `old` to `new`, unless `new` already holds something.
+fn move_folder(old: &Path, new: &Path) {
+    if !old.is_dir() {
+        return;
+    }
+    // These only remove empty folders.
+    let _ = std::fs::remove_dir(new.join("analysis"));
+    let _ = std::fs::remove_dir(new);
+    if !new.exists() {
+        let _ = std::fs::rename(old, new);
+    }
 }
 
 /// What the play screen was last set to.
@@ -134,7 +161,9 @@ pub fn save_config(cfg: &Config) {
 
 // ----- Lichess sign-ins, one key per account in the macOS Keychain -----
 
-const KEYCHAIN_SERVICE: &str = "local.chessreview.app.lichess";
+const KEYCHAIN_SERVICE: &str = "local.patzer.app.lichess";
+/// Used while the app was called Chess Review.
+const OLD_KEYCHAIN_SERVICE: &str = "local.chessreview.app.lichess";
 /// Where the only sign-in was kept before several accounts were possible.
 const OLD_KEY: &str = "lichess-token";
 
@@ -145,15 +174,25 @@ fn key_of(user: &str) -> String {
 
 /// With a test data folder, the keys live there instead of in the Keychain.
 fn test_file(key: &str) -> Option<PathBuf> {
-    std::env::var_os(DATA_DIR_ENV).map(|_| data_dir().join(key))
+    test_dir().map(|_| data_dir().join(key))
+}
+
+fn keychain(service: &str, key: &str) -> Option<String> {
+    let bytes = security_framework::passwords::get_generic_password(service, key).ok()?;
+    String::from_utf8(bytes).ok()
 }
 
 fn read_key(key: &str) -> Option<String> {
     match test_file(key) {
         Some(f) => std::fs::read_to_string(f).ok(),
-        None => security_framework::passwords::get_generic_password(KEYCHAIN_SERVICE, key)
-            .ok()
-            .and_then(|b| String::from_utf8(b).ok()),
+        None => keychain(KEYCHAIN_SERVICE, key).or_else(|| {
+            // Take over a sign-in saved under the old name.
+            let token = keychain(OLD_KEYCHAIN_SERVICE, key)?;
+            if write_key(key, &token).is_ok() {
+                let _ = security_framework::passwords::delete_generic_password(OLD_KEYCHAIN_SERVICE, key);
+            }
+            Some(token)
+        }),
     }
     .filter(|t| !t.is_empty())
 }
@@ -172,7 +211,9 @@ fn delete_key(key: &str) {
             let _ = std::fs::remove_file(f);
         }
         None => {
-            let _ = security_framework::passwords::delete_generic_password(KEYCHAIN_SERVICE, key);
+            for service in [KEYCHAIN_SERVICE, OLD_KEYCHAIN_SERVICE] {
+                let _ = security_framework::passwords::delete_generic_password(service, key);
+            }
         }
     }
 }
@@ -291,6 +332,33 @@ mod tests {
         cfg.remove_account("Ben");
         assert_eq!(cfg.lichess_username, "");
         assert!(cfg.accounts.is_empty());
+    }
+
+    #[test]
+    fn the_old_data_folder_is_taken_over_once() {
+        let root = std::env::temp_dir().join(format!("patzer-move-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (old, new) = (root.join("ChessAnalyzer"), root.join("Patzer"));
+        move_folder(&old, &new);
+        assert!(!new.exists(), "nothing to move");
+
+        std::fs::create_dir_all(old.join("analysis")).unwrap();
+        std::fs::write(old.join("config.json"), "old").unwrap();
+        std::fs::write(old.join("analysis/a.json"), "a").unwrap();
+        // An empty new folder doesn't stand in the way.
+        std::fs::create_dir_all(new.join("analysis")).unwrap();
+        move_folder(&old, &new);
+        assert!(!old.exists());
+        assert_eq!(std::fs::read_to_string(new.join("config.json")).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(new.join("analysis/a.json")).unwrap(), "a");
+
+        // A new folder in use is never replaced.
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("config.json"), "older").unwrap();
+        move_folder(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join("config.json")).unwrap(), "old");
+        assert!(old.join("config.json").exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

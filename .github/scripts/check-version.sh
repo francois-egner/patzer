@@ -14,7 +14,7 @@ VERSION="${BASH_REMATCH[1]}"
 DATE="${BASH_REMATCH[2]}"
 
 CARGO="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-LOCK="$(grep -A1 '^name = "chess_analyzer"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')"
+LOCK="$(grep -A1 '^name = "patzer"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')"
 [ "$CARGO" = "$VERSION" ] || fail "CHANGELOG.md has version $VERSION, but Cargo.toml has $CARGO."
 [ "$LOCK" = "$VERSION" ] || fail "CHANGELOG.md has version $VERSION, but Cargo.lock has $LOCK. Run cargo check."
 

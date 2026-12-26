@@ -864,7 +864,7 @@ fn write_children(tree: &Tree, parent: usize, force_number: bool, out: &mut Vec<
 pub fn write_pgn(tree: &Tree) -> String {
     let mut headers: Vec<(String, String)> =
         tree.headers.iter().filter(|(k, _)| k != "FEN" && k != "SetUp").cloned().collect();
-    for (k, v) in [("Event", "Analysis"), ("Site", "Chess Review"), ("Result", "*")] {
+    for (k, v) in [("Event", "Analysis"), ("Site", "Patzer"), ("Result", "*")] {
         if !headers.iter().any(|(hk, _)| hk == k) {
             headers.push((k.into(), v.into()));
         }

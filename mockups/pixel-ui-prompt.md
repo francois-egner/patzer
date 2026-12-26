@@ -10,7 +10,7 @@ once as a **system prompt**. Then run the script further down to cut each sheet 
 2. Send PART A, PART B and PART C as three separate messages (ideally three fresh chats with the same system prompt).
 3. Save the three images as `icons-sheet.png`, `badges-sheet.png` and `mascot-sheet.png` and cut them.
 
-The **"Chess Review" title is NOT generated.** The app writes it in the Silkscreen pixel font, so no sheet contains
+The **"Patzer" title is NOT generated.** The app writes it in the Silkscreen pixel font, so no sheet contains
 any lettering at all.
 
 The colours are the Pixel Arcade ones, the same as [pixel-pieces-prompt.md](pixel-pieces-prompt.md): cream and plum

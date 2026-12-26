@@ -1817,7 +1817,7 @@ pub fn open_main_window(cx: &mut App) {
             window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(980.), px(640.))),
             titlebar: Some(gpui::TitlebarOptions {
-                title: Some("Chess Review".into()),
+                title: Some("Patzer".into()),
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(20.), px(18.))),
             }),

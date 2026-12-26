@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0] - 2026-12-26
+
+### Modified
+- The app is now called Patzer (before: Chess Review). Settings, reviews, training and Lichess sign-ins are taken over on the first start. macOS may ask once whether Patzer may read the old sign-in: pick Always Allow. Delete the old "Chess Review" app yourself.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
