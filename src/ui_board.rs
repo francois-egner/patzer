@@ -4,6 +4,7 @@
 //! the puzzle board. `BoardKind` says which game a move on the board belongs to.
 
 use super::*;
+use crate::play::Sound;
 use crate::skins;
 use gpui::{Modifiers, MouseMoveEvent, MouseUpEvent, Point};
 use shakmaty::{Board, Move, Piece};
@@ -64,6 +65,22 @@ struct Anim {
     start: Option<Instant>,
     /// A piece dropped by dragging is already on its square: that move doesn't slide.
     dropped: Option<(Square, Square)>,
+    /// When the last move was heard.
+    heard: Option<Instant>,
+}
+
+/// Moves shown faster than this (a held arrow key) stay silent.
+const QUIET: Duration = Duration::from_millis(120);
+
+/// What a move that led to `pos` sounds like.
+fn move_sound(old: &Board, new: &Board, check: bool) -> Sound {
+    if check {
+        Sound::Check
+    } else if new.occupied().count() < old.occupied().count() {
+        Sound::Capture
+    } else {
+        Sound::Move
+    }
 }
 
 /// Works out which pieces moved between two boards. None when it does not look
@@ -128,6 +145,8 @@ pub(super) enum BoardKind {
     Training,
     /// Games against Stockfish on this Mac.
     Offline,
+    /// Trying another move in a review.
+    Review,
 }
 
 /// How pieces are moved, from the Appearance settings.
@@ -303,6 +322,7 @@ impl ChessApp {
             BoardKind::Learn => self.learn_board_source(),
             BoardKind::Training => self.training_board_source(),
             BoardKind::Offline => self.offline_board_source(),
+            BoardKind::Review => self.retry_board_source(),
         }
     }
 
@@ -348,6 +368,9 @@ impl ChessApp {
         }
         if kind == BoardKind::Offline {
             return self.offline_flipped();
+        }
+        if kind == BoardKind::Review {
+            return self.review.as_ref().is_some_and(|r| r.flipped);
         }
         self.board_source(kind).is_some_and(|(_, me)| me == Color::Black)
     }
@@ -477,6 +500,7 @@ impl ChessApp {
             BoardKind::Learn => self.learn_move(m, cx),
             BoardKind::Training => self.training_move(m, cx),
             BoardKind::Offline => self.offline_move(m, cx),
+            BoardKind::Review => self.retry_move(m, cx),
         }
     }
 
@@ -521,12 +545,20 @@ impl ChessApp {
             let changed = a.shown.as_ref().map(|(b, f)| (b != cur, *f != flipped));
             match changed {
                 Some((true, false)) => {
-                    let found = if self.board.animate && !cx.reduce_motion() {
-                        a.shown.as_ref().and_then(|(old, _)| find_slides(old, cur))
-                    } else {
-                        None
-                    };
-                    match found {
+                    let slide = self.board.animate && !cx.reduce_motion();
+                    // Live games have sounds of their own, and a TV wall would never be quiet.
+                    let loud = !matches!(self.screen, Screen::Play | Screen::Watch) && self.pref("board.sound") != Some("off");
+                    let found = a.shown.as_ref().filter(|_| slide || loud).and_then(|(old, _)| find_slides(old, cur));
+                    if loud && found.is_some() {
+                        if a.heard.is_none_or(|h| now - h > QUIET) {
+                            let check = pieces.is_none() && pos.is_check();
+                            if let Some((old, _)) = &a.shown {
+                                play_view::play_file(move_sound(old, cur, check));
+                            }
+                        }
+                        a.heard = Some(now);
+                    }
+                    match found.filter(|_| slide) {
                         Some((mut sl, fa)) => {
                             let dropped = a.dropped;
                             sl.retain(|s| dropped != Some((s.from, s.to)));

@@ -606,23 +606,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
-name = "patzer"
-version = "0.3.0"
-dependencies = [
- "dirs 7.0.0",
- "gpui",
- "gpui_platform",
- "image",
- "resvg",
- "security-framework",
- "serde",
- "serde_json",
- "sha2",
- "shakmaty",
- "ureq",
-]
-
-[[package]]
 name = "cipher"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3347,6 +3330,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "866282e66a5609f51217181eecb81cf4f2bf78c79d41b662f9cf711e0fcb60ff"
 dependencies = [
  "rustc_version",
+]
+
+[[package]]
+name = "patzer"
+version = "0.4.0"
+dependencies = [
+ "dirs 7.0.0",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "resvg",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha2",
+ "shakmaty",
+ "ureq",
 ]
 
 [[package]]

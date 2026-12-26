@@ -21,6 +21,8 @@ pub struct Facts {
     pub date: i64,
     pub time_class: String,
     pub white: bool,
+    /// Your rating in this game; 0 when unknown.
+    pub rating: u32,
     /// "win", "loss" or "draw".
     pub outcome: String,
     pub opening: String,
@@ -72,6 +74,7 @@ impl Facts {
             source: game.source,
             player: player.to_lowercase(),
             opponent: if white { &game.black } else { &game.white }.username.clone(),
+            rating: if white { &game.white } else { &game.black }.rating,
             date: game.end_time,
             time_class: game.time_class.clone(),
             white,
@@ -125,6 +128,21 @@ impl Record {
         self.games.contains_key(&format!("{game}:{}", player.to_lowercase()))
     }
 
+    /// Adds ratings to games reviewed before they were recorded. Returns whether anything changed.
+    pub fn fill_ratings(&mut self, games: &[Game], player: &str) -> bool {
+        let mut changed = false;
+        for g in games {
+            let rating = if g.user_is_white(player) { &g.white } else { &g.black }.rating;
+            if let Some(f) = self.games.get_mut(&format!("{}:{}", g.id, player.to_lowercase())) {
+                if f.rating == 0 && rating > 0 {
+                    f.rating = rating;
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
     /// One player's games, oldest first.
     pub fn of(&self, source: Source, player: &str) -> Vec<&Facts> {
         let mut v: Vec<&Facts> =
@@ -143,8 +161,36 @@ pub struct OpeningRow {
     pub accuracy: f64,
 }
 
+/// Results with one colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SideRow {
+    pub games: u32,
+    pub wins: u32,
+    pub draws: u32,
+    pub accuracy: f64,
+}
+
+impl SideRow {
+    /// Points per game in percent: a draw counts half.
+    pub fn score(&self) -> f64 {
+        if self.games == 0 { 0.0 } else { (self.wins as f64 + self.draws as f64 / 2.0) * 100.0 / self.games as f64 }
+    }
+}
+
+/// Games of one speed with a known rating, oldest first. Ratings of different speeds don't mix:
+/// without a chosen speed it is the one played most.
+pub fn rated<'a>(games: &[&'a Facts], class: &str) -> (String, Vec<&'a Facts>) {
+    let mut by: BTreeMap<&str, Vec<&Facts>> = BTreeMap::new();
+    for g in games.iter().filter(|g| g.rating > 0 && (class.is_empty() || g.time_class == class)) {
+        by.entry(&g.time_class).or_default().push(g);
+    }
+    by.into_iter().max_by_key(|(_, v)| v.len()).map(|(k, v)| (k.to_string(), v)).unwrap_or_default()
+}
+
 #[derive(Debug, Default)]
 pub struct Summary {
+    /// White, Black.
+    pub sides: [SideRow; 2],
     pub games: usize,
     pub accuracy: f64,
     pub wins: u32,
@@ -173,6 +219,11 @@ pub fn summarise(games: &[&Facts]) -> Summary {
         s.accuracy += g.accuracy / n;
         s.wins += win;
         s.draws += draw;
+        let side = &mut s.sides[!g.white as usize];
+        side.games += 1;
+        side.wins += win;
+        side.draws += draw;
+        side.accuracy += g.accuracy;
         s.errors += (g.mistakes + g.blunders) as f64 / n;
         for (p, q) in phases.iter_mut().zip(g.phases) {
             p.0 += q.0;
@@ -191,6 +242,9 @@ pub fn summarise(games: &[&Facts]) -> Summary {
         s.timed.0 += g.timed.0;
         s.timed.1 += g.timed.1;
         s.timed.2 += g.timed.2;
+    }
+    for side in s.sides.iter_mut().filter(|x| x.games > 0) {
+        side.accuracy /= side.games as f64;
     }
     s.phases = phases.map(|(sum, n)| (n > 0).then(|| sum / n as f64));
     s.kinds = kinds.into_iter().collect();
@@ -271,6 +325,38 @@ mod tests {
         assert_eq!(s.main_weakness(), Some((ErrorKind::MissedFork, 4)));
         assert_eq!((s.openings[0].games, s.openings[0].accuracy), (2, 80.0));
         assert_eq!(summarise(&[]).games, 0);
+    }
+
+    #[test]
+    fn ratings_and_colours() {
+        let f = |date, class: &str, rating, white, outcome: &str| Facts {
+            id: format!("g{date}"),
+            player: "bob".into(),
+            date,
+            time_class: class.into(),
+            rating,
+            white,
+            outcome: outcome.into(),
+            accuracy: 80.0,
+            ..Default::default()
+        };
+        let all = [f(1, "blitz", 1500, true, "win"), f(2, "rapid", 1700, true, "draw"), f(3, "blitz", 1508, false, "loss"), f(4, "bullet", 0, false, "win")];
+        let v: Vec<&Facts> = all.iter().collect();
+        let (class, r) = rated(&v, "");
+        assert_eq!((class.as_str(), r.iter().map(|g| g.rating).collect::<Vec<_>>()), ("blitz", vec![1500, 1508]));
+        assert_eq!(rated(&v, "rapid").1.len(), 1);
+        assert!(rated(&v, "bullet").1.is_empty());
+        let s = summarise(&v);
+        assert_eq!((s.sides[0].games, s.sides[0].score(), s.sides[1].score()), (2, 75.0, 50.0));
+        assert_eq!(s.sides[1].accuracy, 80.0);
+        // Old records get their rating later.
+        let (game, rv) = crate::mistakes::tests::sample();
+        let mut r = Record::default();
+        r.insert(Facts { rating: 0, ..Facts::new(&game, "bob", &rv) });
+        let mut g = game.clone();
+        g.black.rating = 1234;
+        assert!(r.fill_ratings(&[g.clone()], "Bob") && !r.fill_ratings(&[g.clone()], "Bob"));
+        assert_eq!(r.of(Source::Lichess, "BOB")[0].rating, 1234);
     }
 
     #[test]

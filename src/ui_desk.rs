@@ -37,11 +37,15 @@ impl Desk {
 /// Games being reviewed one after another while the app is used.
 pub(super) struct Batch {
     left: VecDeque<(Game, String)>,
+    /// New games picked up by themselves, not asked for.
+    pub(super) auto: bool,
     pub(super) total: usize,
     pub(super) done: usize,
     pub(super) failed: usize,
     /// Waiting because a live game or another review needs the computer.
     pub(super) paused: bool,
+    /// The game being reviewed.
+    now_game: Option<(Game, String)>,
 }
 
 enum Next {
@@ -126,6 +130,7 @@ impl ChessApp {
             Source::Lichess => self.cfg.is_connected(user),
             Source::ChessCom => self.pref("me.chesscom").is_some_and(|m| !m.is_empty() && m.eq_ignore_ascii_case(user)),
             Source::Local => true,
+            Source::File => [Source::Lichess, Source::ChessCom].into_iter().any(|s| self.is_me(s, user)),
         }
     }
 
@@ -139,9 +144,9 @@ impl ChessApp {
         if added > 0 {
             self.training.deck.save();
         }
-        // Games against Stockfish would blur the picture of how you play against people,
-        // and a game without a move of yours says nothing about you.
-        if game.source != Source::Local && rv.moves.iter().any(|m| m.color == me) {
+        // Games against Stockfish would blur the picture of how you play against people, a file can
+        // hold anything, and a game without a move of yours says nothing about you.
+        if !matches!(game.source, Source::Local | Source::File) && rv.moves.iter().any(|m| m.color == me) {
             self.insights.record.insert(Facts::new(game, user, rv));
             self.insights.record.save();
         }
@@ -151,12 +156,21 @@ impl ChessApp {
     // ----- many games in the background --------------------------------------------
 
     /// Reviews these games one after another. It pauses during live games: Lichess forbids an
-    /// engine while you play, and the clock matters more.
-    pub(super) fn batch_start(&mut self, games: Vec<(Game, String)>, cx: &mut Context<Self>) {
-        if self.batch.is_some() || games.is_empty() {
+    /// engine while you play, and the clock matters more. `auto`: nobody asked for these.
+    pub(super) fn batch_start(&mut self, mut games: Vec<(Game, String)>, auto: bool, cx: &mut Context<Self>) {
+        if let Some(b) = self.batch.as_mut() {
+            games.retain(|(g, _)| b.now_game.as_ref().is_none_or(|(n, _)| n.id != g.id) && !b.left.iter().any(|(q, _)| q.id == g.id));
+            b.total += games.len();
+            b.left.extend(games);
+            b.auto &= auto;
+            cx.notify();
             return;
         }
-        self.batch = Some(Batch { total: games.len(), left: games.into(), done: 0, failed: 0, paused: false });
+        if games.is_empty() {
+            return;
+        }
+        self.batch =
+            Some(Batch { total: games.len(), left: games.into(), auto, now_game: None, done: 0, failed: 0, paused: false });
         cx.notify();
         cx.spawn(async move |this, cx| {
             loop {
@@ -169,11 +183,13 @@ impl ChessApp {
                     }
                     Next::Run(b) => *b,
                 };
+                // Reviews nobody waits for leave half of the computer free.
+                let gentle = this.update(cx, |t, _| t.batch.as_ref().is_some_and(|b| b.auto)).unwrap_or(false);
                 let cancel = Arc::new(AtomicBool::new(false));
                 let (tx, rx) = mpsc::channel();
                 let c = cancel.clone();
                 std::thread::spawn(move || {
-                    let _ = tx.send(engine::analyse_game(jobs, Arc::new(AtomicUsize::new(0)), c));
+                    let _ = tx.send(engine::analyse_game(jobs, Arc::new(AtomicUsize::new(0)), c, gentle));
                 });
                 let result = loop {
                     match rx.try_recv() {
@@ -194,7 +210,9 @@ impl ChessApp {
     }
 
     pub(super) fn batch_stop(&mut self, cx: &mut Context<Self>) {
-        self.batch = None;
+        if let Some(b) = self.batch.take().filter(|b| b.auto) {
+            self.auto_skip(b.now_game.into_iter().chain(b.left));
+        }
         cx.notify();
     }
 
@@ -213,7 +231,7 @@ impl ChessApp {
             return Next::Wait;
         }
         let Some((game, user)) = b.left.pop_front() else {
-            if b.failed > 0 {
+            if b.failed > 0 && !b.auto {
                 self.insights.note = Some(format!("{} of {} games could not be reviewed.", b.failed, b.total));
             }
             self.batch = None;
@@ -224,6 +242,7 @@ impl ChessApp {
             Ok(p) => p,
             Err(_) => {
                 b.failed += 1;
+                self.auto_failed(game.id);
                 return Next::Wait;
             }
         };
@@ -233,6 +252,7 @@ impl ChessApp {
             cx.notify();
             return Next::Wait;
         }
+        b.now_game = Some((game.clone(), user.clone()));
         let jobs = jobs_for(&parsed);
         Next::Run(Box::new((game, user, parsed, jobs)))
     }
@@ -248,21 +268,32 @@ impl ChessApp {
         match result {
             Ok(lines) => {
                 storage::save_analysis(&game.id(), &lines);
-                self.learn_from(&game, &user, &review::build_review(parsed, &lines));
+                let rv = review::build_review(parsed, &lines);
+                let mistakes = self.learn_from(&game, &user, &rv);
+                let auto = self.batch.as_ref().is_some_and(|b| b.auto);
                 if let Some(b) = self.batch.as_mut() {
                     b.done += 1;
+                    b.now_game = None;
+                }
+                if auto {
+                    self.auto_reviewed(game, user, &rv, mistakes);
                 }
             }
             // Interrupted: this game is tried again.
             Err(e) if e == "cancelled" => {
                 if let Some(b) = self.batch.as_mut() {
+                    b.now_game = None;
                     b.left.push_front((game, user));
                 }
             }
             Err(e) => {
-                self.insights.note = Some(e);
+                self.auto_failed(game.id);
                 if let Some(b) = self.batch.as_mut() {
                     b.failed += 1;
+                    b.now_game = None;
+                    if !b.auto {
+                        self.insights.note = Some(e);
+                    }
                 }
             }
         }
@@ -338,7 +369,7 @@ impl ChessApp {
 
     pub(super) fn play_on_from_review(&mut self, cx: &mut Context<Self>) {
         let Some(r) = self.review.as_ref() else { return };
-        let mut pos = r.review.positions[r.cur].clone();
+        let mut pos = self.retry_position().unwrap_or_else(|| r.review.positions[r.cur].clone());
         if let Some(k) = r.line_step {
             pos = r.review.positions[r.cur - 1].clone();
             for m in r.review.moves[r.cur - 1].best_line.iter().take(k) {

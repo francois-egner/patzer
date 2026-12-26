@@ -24,6 +24,12 @@ mod accounts_view;
 mod result_view;
 #[path = "ui_desk.rs"]
 mod desk;
+#[path = "ui_lessons.rs"]
+mod lessons_view;
+#[path = "ui_auto.rs"]
+mod auto_view;
+#[path = "ui_retry.rs"]
+mod retry_view;
 #[path = "ui_training.rs"]
 mod training_view;
 #[path = "ui_openings.rs"]
@@ -399,6 +405,10 @@ struct ReviewState {
     cur: usize,
     /// When set, showing the engine's better line for the move into `cur`: number of line moves shown.
     line_step: Option<usize>,
+    /// Another move is being tried instead of the one from the game.
+    retry: Option<retry_view::Retry>,
+    /// The moves that decided the game, for the summary.
+    moments: Vec<usize>,
     flipped: bool,
     graph_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     moves_scroll: gpui::ScrollHandle,
@@ -444,6 +454,7 @@ pub struct ChessApp {
     learn: learn_view::LearnUi,
     desk: desk::Desk,
     batch: Option<desk::Batch>,
+    auto: auto_view::AutoUi,
     training: training_view::TrainingUi,
     openings: openings_view::OpeningsUi,
     insights: insights_view::InsightsUi,
@@ -518,6 +529,7 @@ impl ChessApp {
             learn: learn_view::LearnUi::new(),
             desk: desk::Desk::default(),
             batch: None,
+            auto: auto_view::AutoUi::new(),
             training: training_view::TrainingUi::new(),
             openings: openings_view::OpeningsUi::new(),
             insights: insights_view::InsightsUi::new(),
@@ -536,6 +548,7 @@ impl ChessApp {
             );
         }
         app.load_games(cx);
+        app.auto_begin(cx);
         app
     }
 
@@ -613,7 +626,7 @@ impl ChessApp {
         let (progress, cancel) = (self.progress.clone(), self.cancel.clone());
         let mine = cancel.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(engine::analyse_game(jobs, progress, cancel));
+            let _ = tx.send(engine::analyse_game(jobs, progress, cancel, false));
         });
         cx.spawn(async move |this, cx| {
             let result = loop {
@@ -652,7 +665,12 @@ impl ChessApp {
         let flipped = !game.user_is_white(&user);
         let added = self.learn_from(&game, &user, &review);
         let openings = self.openings_note(&game, &user, &review);
+        self.auto_seen(&game.id);
+        let moments = review.key_moments();
+        self.board.reset();
         self.review = Some(ReviewState {
+            retry: None,
+            moments,
             openings,
             added,
             game,
@@ -670,6 +688,7 @@ impl ChessApp {
     }
 
     fn goto(&mut self, pos: usize, cx: &mut Context<Self>) {
+        self.retry_leave(cx);
         if let Some(r) = self.review.as_mut() {
             r.cur = pos.min(r.review.positions.len() - 1);
             r.line_step = None;
@@ -678,6 +697,10 @@ impl ChessApp {
     }
 
     fn step(&mut self, delta: i32, cx: &mut Context<Self>) {
+        // The first step out of a try shows the game's move again.
+        if self.retry_leave(cx) {
+            return;
+        }
         let Some(r) = self.review.as_mut() else { return };
         if let Some(k) = r.line_step {
             let len = r.review.moves[r.cur - 1].best_line.len();
@@ -691,6 +714,7 @@ impl ChessApp {
     }
 
     fn toggle_best_line(&mut self, cx: &mut Context<Self>) {
+        self.retry_leave(cx);
         let Some(r) = self.review.as_mut() else { return };
         if r.line_step.is_some() {
             r.line_step = None;
@@ -708,6 +732,8 @@ impl ChessApp {
     }
 
     fn next_mistake(&mut self, cx: &mut Context<Self>) {
+        self.retry_leave(cx);
+        let both = self.review_both();
         let Some(r) = self.review.as_mut() else { return };
         // "My" mistakes, however the board is turned.
         let me = if r.game.user_is_white(&r.user) { Color::White } else { Color::Black };
@@ -718,7 +744,7 @@ impl ChessApp {
             .iter()
             .skip(start)
             .chain(r.review.moves.iter().take(start))
-            .find(|m| m.color == me && m.class.is_error())
+            .find(|m| (both || m.color == me) && m.class.is_error())
             .map(|m| m.ply + 1);
         if let Some(p) = found {
             r.cur = p;
@@ -727,12 +753,21 @@ impl ChessApp {
         cx.notify();
     }
 
+    /// A game from a file between two other players: both sides are of interest.
+    fn review_both(&self) -> bool {
+        self.review.as_ref().is_some_and(|r| r.game.source == Source::File && !self.is_me(Source::File, &r.user))
+    }
+
     fn on_key(&mut self, ev: &KeyDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
         let ks = &ev.keystroke;
+        if matches!(self.screen, Screen::Review) && self.retry_key(&ks.key, cx) {
+            return;
+        }
         match self.screen {
             Screen::Games => self.games_key(ks, cx),
             Screen::Play => self.play_key(ks, cx),
             Screen::Review => match ks.key.as_str() {
+                "t" => self.retry_start(cx),
                 "left" => self.step(-1, cx),
                 "right" => self.step(1, cx),
                 "up" | "home" => self.goto(0, cx),
@@ -1032,7 +1067,11 @@ impl ChessApp {
         let mv = if cur > 0 { Some(&rv.moves[cur - 1]) } else { None };
 
         // ----- Board contents -----
-        let (pos, highlights, badge_at, arrows, eval) = if let (Some(k), Some(m)) = (r.line_step, mv) {
+        let trying = self.retry_view();
+        let input = trying.is_some().then_some(BoardKind::Review);
+        let (pos, highlights, badge_at, arrows, eval) = if let Some((p, marks, eval)) = trying {
+            (p, marks, None, Vec::new(), eval)
+        } else if let (Some(k), Some(m)) = (r.line_step, mv) {
             // Showing the engine's better line.
             let mut p = rv.positions[cur - 1].clone();
             let mut last = None;
@@ -1078,6 +1117,7 @@ impl ChessApp {
 
         let board_px = 8.0 * sq;
         let user_white = r.game.user_is_white(&r.user);
+        let both = self.review_both();
         let player_bar = |white: bool| {
             let p = if white { &r.game.white } else { &r.game.black };
             let acc = rv.accuracy[if white { 0 } else { 1 }];
@@ -1091,7 +1131,7 @@ impl ChessApp {
                 .child(avatar(&p.username, white))
                 .child(div().text_size(u(15.)).font_weight(FontWeight::SEMIBOLD).child(p.username.clone()))
                 .children((p.rating > 0).then(|| div().text_size(u(13.)).text_color(rgb(th().muted)).child(p.rating.to_string())))
-                .children((is_user && p.username != crate::offline::ME).then(|| {
+                .children((is_user && p.username != crate::offline::ME && !both).then(|| {
                     div()
                         .px(u(7.))
                         .h(u(18.))
@@ -1128,7 +1168,7 @@ impl ChessApp {
                     .flex()
                     .gap(u(12.))
                     .child(eval_bar(eval, flipped, board_px))
-                    .child(self.board_el(BoardSpec { pos: &pos, flipped, s: sq, highlights, badge_at, arrows, input: None, coords: None, pieces: None }, cx)),
+                    .child(self.board_el(BoardSpec { pos: &pos, flipped, s: sq, highlights, badge_at, arrows, input, coords: None, pieces: None }, cx)),
             )
             .child(div().pl(u(22.)).child(player_bar(!flipped)))
             .child(
@@ -1146,6 +1186,8 @@ impl ChessApp {
                     .child(button("flip", "Flip board", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.flip(cx)))),
             );
 
+        // The summary needs the room; the moves come with the first step.
+        let summary = cur == 0 && !r.moments.is_empty();
         let side = div()
             .flex_1()
             .min_w(u(360.))
@@ -1156,7 +1198,7 @@ impl ChessApp {
             .gap(u(12.))
             .child(self.render_coach(cx))
             .child(self.render_graph(cx))
-            .child(self.render_moves(cx));
+            .children((!summary).then(|| self.render_moves(cx)));
 
         div()
             .flex_1()
@@ -1222,6 +1264,10 @@ impl ChessApp {
         );
         for class in Class::ALL {
             let (w, b) = (rv.count(Color::White, class), rv.count(Color::Black, class));
+            // Only what happened: the key moments need the room.
+            if w + b == 0 {
+                continue;
+            }
             let num = |n: usize| {
                 div()
                     .w(u(96.))
@@ -1236,7 +1282,7 @@ impl ChessApp {
                 div()
                     .flex()
                     .items_center()
-                    .h(u(25.))
+                    .h(u(21.))
                     .border_t_1()
                     .border_color(rgb(th().line))
                     .child(num(w))
@@ -1263,13 +1309,60 @@ impl ChessApp {
         grid
     }
 
+    /// The moves that decided the game; a click shows one.
+    fn render_moments(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let r = self.review.as_ref()?;
+        if r.moments.is_empty() {
+            return None;
+        }
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .pt(u(8.))
+            .border_t_1()
+            .border_color(rgb(th().line))
+            .child(div().pb(u(2.)).text_size(u(13.)).text_color(rgb(th().muted)).child("Key moments"));
+        for &ply in &r.moments {
+            let m = &r.review.moves[ply];
+            let no = format!("{}{} {}", ply / 2 + 1, if m.color == Color::White { "." } else { "..." }, m.san);
+            list = list.child(
+                div()
+                    .id(("moment", ply))
+                    .flex()
+                    .items_center()
+                    .gap(u(8.))
+                    .h(u(28.))
+                    .px(u(6.))
+                    .rounded(rad(7.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(th().raised)))
+                    .on_click(cx.listener(move |t, _: &ClickEvent, _, cx| t.goto(ply + 1, cx)))
+                    .child(badge(m.class, 18.))
+                    .child(div().w(u(96.)).flex_shrink_0().text_size(u(14.)).font_weight(FontWeight::SEMIBOLD).child(no))
+                    .child(div().flex_1().min_w_0().truncate().text_size(u(13.)).text_color(rgb(th().muted)).child(format!(
+                        "{}: {}",
+                        if m.color == Color::White { "White" } else { "Black" },
+                        r.review.swing(ply)
+                    )))
+                    .child(div().text_size(u(14.)).text_color(rgb(th().brass)).child("›")),
+            );
+        }
+        Some(list)
+    }
+
     fn render_coach(&mut self, cx: &mut Context<Self>) -> gpui::Div {
+        if let Some(c) = self.render_retry(cx) {
+            return c;
+        }
         let r = self.review.as_ref().unwrap();
         if r.cur == 0 {
             let opening = r.review.opening.clone().unwrap_or_else(|| "Game summary".into());
-            return card()
-                .flex_shrink_0()
-                .p(u(18.))
+            // The text scrolls when the window is low; the buttons stay.
+            let text = div()
+                .id("summary")
+                .min_h_0()
+                .overflow_y_scroll()
+                .px(u(18.))
                 .flex()
                 .flex_col()
                 .gap(u(10.))
@@ -1282,18 +1375,28 @@ impl ChessApp {
                         .child(opening),
                 )
                 .child(self.render_summary())
-                .children(self.review_notes(cx))
+                .children(self.render_moments(cx))
+                .children(self.review_notes(cx));
+            return card()
+                .min_h_0()
+                .py(u(18.))
+                .flex()
+                .flex_col()
+                .gap(u(10.))
+                .child(text)
                 .child(
                     div()
+                        .flex_shrink_0()
                         .flex()
                         .gap(u(8.))
+                        .px(u(18.))
                         .pt(u(4.))
                         .child(
                             button("start", "Start review", true)
                                 .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.step(1, cx))),
                         )
                         .child(
-                            button("nextmistake0", "My first mistake", false)
+                            button("nextmistake0", if self.review_both() { "First mistake" } else { "My first mistake" }, false)
                                 .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.next_mistake(cx))),
                         ),
                 );
@@ -1433,6 +1536,7 @@ impl ChessApp {
                     .child(
                         div()
                             .flex()
+                            .flex_wrap()
                             .gap(u(8.))
                             .children(show_line_btn.then(|| {
                                 button(
@@ -1441,6 +1545,9 @@ impl ChessApp {
                                     !in_line,
                                 )
                                 .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.toggle_best_line(cx)))
+                            }))
+                            .children((!in_line && m.class.is_error() && show_line_btn).then(|| {
+                                button("retry", "Try again", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.retry_start(cx)))
                             }))
                             .child(
                                 button("nextmistake", "Next mistake", false)
@@ -1697,11 +1804,17 @@ impl ChessApp {
                     |t, _: &ClickEvent, _, cx| t.explore_from_review(cx),
                 )))
                 .child(
+                    // One row high: hints that don't fit wrap out of sight.
                     div()
                         .flex()
+                        .flex_wrap()
+                        .min_w_0()
+                        .h(u(22.))
+                        .overflow_hidden()
                         .gap(u(14.))
                         .child(div().flex().items_center().gap(u(4.)).child(keycap("←")).child(hint("→", "Step")))
                         .child(hint("N", "Next mistake"))
+                        .child(hint("T", "Try again"))
                         .child(hint("B", "Better line"))
                         .child(hint("F", "Flip")),
                 )
@@ -1781,6 +1894,7 @@ impl Render for ChessApp {
             // Dragged pieces follow the pointer anywhere in the window.
             .on_mouse_move(cx.listener(|t, ev: &gpui::MouseMoveEvent, _, cx| t.board_mouse_move(ev, cx)))
             .on_mouse_up(MouseButton::Left, cx.listener(|t, ev: &gpui::MouseUpEvent, _, cx| t.board_mouse_up(ev, cx)))
+            .on_drop(cx.listener(|t, paths: &gpui::ExternalPaths, _, cx| t.open_pgn(paths.paths().to_vec(), cx)))
             .on_mouse_up(MouseButton::Right, cx.listener(|t, ev: &gpui::MouseUpEvent, _, cx| t.board_right_up(ev, cx)))
             .size_full()
             .flex()

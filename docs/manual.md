@@ -10,10 +10,16 @@ What every screen does. For a short tour with pictures, see the [README](../READ
    - `←` / `→` step through moves, `↑` / `↓` jump to start / end
    - `N` jumps to your next mistake
    - `B` plays out the engine's better line, `Esc` returns
+   - `T` lets you try again on a mistake: find a better move, `H` for a hint, then play on for eight moves against Stockfish
    - `F` flips the board
    - Click the evaluation graph or any move in the list to jump there
    - The bars under the graph show how long each move took: yours up, your opponent's down. The summary says how many of your mistakes you played fast or with little time left. Needs a game with clock times.
+   - The summary lists the **key moments**, up to five moves that decided the game. Click one to see it.
    - **Play on from here** continues the position against Stockfish
+
+**New games are reviewed by themselves.** The app looks for them when it starts, after each game on Lichess and every ten minutes, reviews them in the background and lists them on Home. The first time it takes your latest three. It uses half of the computer and waits while you play. Turn it off with the switch under **Games** or **Insights**. For chess.com, press **This is me** on your name first.
+
+**PGN files:** drop one on the window, or press **Open a PGN file** under Games. Up to 1000 games are listed. Variants and games from another start position are left out. If your name is in a game, its mistakes become exercises; Insights leaves these games out.
 
 ## Move grades
 
@@ -62,7 +68,7 @@ You can connect several Lichess accounts. They are listed at the bottom left, an
 3. Click a piece, then a highlighted square. Resign, abort and draw offers need a second click to confirm.
 4. When the game ends, **Review this game** runs the normal review.
 
-Lichess forbids engine help during a game, so Stockfish never runs while you play. Not supported yet: drag-and-drop, premoves, chat, takebacks, correspondence games and variants.
+Lichess forbids engine help during a game, so Stockfish never runs while you play.
 
 In a game you have chat, takebacks, draw claims, berserk in arenas, premoves (Esc cancels), sounds and rematch. You can also play Chess960 against the computer or a friend, and correspondence games (days per move). All your ongoing games are listed in the lobby.
 
@@ -88,7 +94,7 @@ Training (sidebar) works on your own games. Your connected Lichess accounts coun
 
 - **My mistakes:** reviewing a game of yours saves its worst mistakes (up to 5) as exercises. Find a better move; other moves that are as good count too. Each one comes back after 1, 3, 7 and 21 days. A miss, a hint (`H`) or showing the answer brings it back the next day.
 - **Openings:** save lines from the analysis board (**Save this line to your openings**) or paste a PGN, where every variation becomes a line. The app plays the other side. Reviews then say where the game left your lines.
-- **Insights:** accuracy per game and per phase, the kinds of mistakes you make, and results per opening. **Review my last 20 games** fills it in the background, about half a minute per game. It pauses while you play on Lichess.
+- **Insights:** accuracy per game and per phase, your rating, results with White and with Black, the kinds of mistakes you make, and results per opening, for a time you choose. **Review my last 20 games** fills it in the background, about half a minute per game. It pauses while you play on Lichess.
 
 ## Play offline
 
@@ -107,6 +113,7 @@ Learn (sidebar, or the tile on Home) has short lessons and drills, in the order 
 3. **Basic checkmates**: queen, two rooks, rook and two bishops against a lone king. Stockfish defends.
 4. **Tactic motifs**: fork, pin, skewer, discovered attack, back-rank mate, hanging piece. Each opens Lichess puzzles on that theme.
 5. **Essential endgames**: key squares, opposition, the rule of the square, defending king and pawn, Lucena and Philidor. Stockfish plays the other side.
+6. **Openings**: twelve openings, six for each colour. Watch the line with a reason for every move, play it from memory, then answer what happens when the opponent plays something else. **Save to my openings** puts the line and its answers under Training.
 
 Lessons earn up to three stars by move count; each hint (`H`) costs a star. `Esc` goes back. Lessons need Stockfish; the drills don't.
 
@@ -141,7 +148,7 @@ Four window themes change the whole app: Classic, Pixel arcade (pixel fonts, ico
 
 **Mid-game:** the **Board & pieces** button in the title bar (review, play, analysis, puzzles, watch) changes the board and the pieces separately without leaving the game, so any board can carry any piece set.
 
-Nine boards and piece sets: Night Hall, Walnut Club, Pixel Arcade, Handheld, Dungeon, Swiss, Bauhaus, Marble Atelier and Ink and Paper. There is also a dark or light window theme, and settings for moving pieces (drag, click or both), legal-move dots and coordinates.
+Nine boards and piece sets: Night Hall, Walnut Club, Pixel Arcade, Handheld, Dungeon, Swiss, Bauhaus, Marble Atelier and Ink and Paper. There is also a dark or light window theme, and settings for moving pieces (drag, click or both), legal-move dots, coordinates and move sounds.
 
 **Your own skin:** in Appearance, drop pictures on Board and Pieces, or use Choose files.
 - Board: one picture of the whole board, or two square pictures with "light" and "dark" in their names.
@@ -151,6 +158,6 @@ Nine boards and piece sets: Night Hall, Walnut Club, Pixel Arcade, Handheld, Dun
 
 ## Data
 
-Saved in `~/Library/Application Support/Patzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `openings.json`, `insights.json` and `offline.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain under `local.patzer.app.lichess`.
+Saved in `~/Library/Application Support/Patzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `openings.json`, `insights.json`, `offline.json` and `fresh.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain under `local.patzer.app.lichess`.
 
 Set `PATZER_DATA_DIR=/some/folder` to use another data folder (for testing). In that mode the Lichess key is stored as a file in that folder instead of the Keychain.

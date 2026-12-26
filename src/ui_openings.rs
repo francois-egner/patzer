@@ -275,6 +275,10 @@ impl ChessApp {
                      Then the app plays the other side, and after your games it shows where you left your lines.",
                     add,
                 )
+                .child(button("op-learn", "Learn an opening", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
+                    t.open_learn(cx);
+                    t.learn_go(learn_view::Page::Openings, cx);
+                })))
                 .child(paste)
                 .children(note),
             );

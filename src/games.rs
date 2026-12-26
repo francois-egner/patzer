@@ -10,6 +10,8 @@ pub enum Source {
     Lichess,
     /// Played against Stockfish on this Mac.
     Local,
+    /// Read from a PGN file.
+    File,
 }
 
 impl Source {
@@ -18,18 +20,37 @@ impl Source {
             Source::ChessCom => "chess.com",
             Source::Lichess => "Lichess",
             Source::Local => "this Mac",
+            Source::File => "PGN file",
         }
     }
 }
 
-#[derive(Clone, Debug, Default)]
+/// The winner as "white", "black" or nothing.
+mod winner {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use shakmaty::Color;
+
+    pub fn serialize<S: Serializer>(w: &Option<Color>, s: S) -> Result<S::Ok, S::Error> {
+        w.map(|c| if c == Color::White { "white" } else { "black" }).serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Color>, D::Error> {
+        Ok(match Option::<String>::deserialize(d)?.as_deref() {
+            Some("white") => Some(Color::White),
+            Some("black") => Some(Color::Black),
+            _ => None,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Player {
     pub username: String,
     /// 0 when unknown (for example the Lichess computer).
     pub rating: u32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Game {
     pub source: Source,
     /// Stable id for the analysis cache. Lichess ids start with "lichess".
@@ -42,6 +63,7 @@ pub struct Game {
     pub white: Player,
     pub black: Player,
     /// None for a draw.
+    #[serde(with = "winner")]
     pub winner: Option<Color>,
     /// Why the game ended, in plain words ("checkmate", "time", ...).
     pub end_reason: String,

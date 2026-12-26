@@ -10,13 +10,20 @@ pub(super) struct Lookup {
     games: Vec<Game>,
     loading: bool,
     error: Option<String>,
+    /// What was left out of a file.
+    note: Option<String>,
+    /// Rows shown; a file can hold a thousand games.
+    shown: usize,
 }
+
+/// Rows added to the list at a time.
+const PAGE: usize = 60;
 
 pub(super) fn fetch_games(source: Source, user: &str, token: Option<&str>) -> Result<Vec<Game>, String> {
     match source {
         Source::ChessCom => chesscom::fetch_recent_games(user, MAX_GAMES),
         Source::Lichess => lichess::fetch_recent_games(user, MAX_GAMES, token),
-        Source::Local => Ok(Vec::new()),
+        Source::Local | Source::File => Ok(Vec::new()),
     }
 }
 
@@ -216,10 +223,14 @@ impl ChessApp {
             return;
         }
         let token = self.token.clone();
-        self.in_account(cx, move || fetch_games(Source::Lichess, &user, token.as_deref()), |t, r, _| {
+        let name = user.clone();
+        self.in_account(cx, move || fetch_games(Source::Lichess, &name, token.as_deref()), move |t, r, cx| {
             t.games_loading = false;
             match r {
-                Ok(games) => t.games = games,
+                Ok(games) => {
+                    t.auto_take(Source::Lichess, &user, &games, cx);
+                    t.games = games;
+                }
                 Err(e) => t.games_error = Some(e),
             }
         });
@@ -261,7 +272,7 @@ impl ChessApp {
 
     fn fetch_lookup(&mut self, source: Source, user: String, cx: &mut Context<Self>) {
         self.error = None;
-        self.lookup = Some(Lookup { source, user: user.clone(), games: Vec::new(), loading: true, error: None });
+        self.lookup = Some(Lookup { source, user: user.clone(), games: Vec::new(), loading: true, error: None, note: None, shown: PAGE });
         self.lookup_gen += 1;
         let generation = self.lookup_gen;
         // Without the key: these games are public, and an expired sign-in must not get in the way.
@@ -285,7 +296,84 @@ impl ChessApp {
         let Some(user) = self.lookup.as_ref().map(|l| l.user.clone()) else { return };
         let on = self.is_me(Source::ChessCom, &user);
         self.set_pref("me.chesscom", if on { String::new() } else { user });
+        if !on {
+            self.auto_look(cx);
+        }
         cx.notify();
+    }
+
+    fn pick_pgn(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Open".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Some(paths) = rx.await.ok().and_then(|r| r.ok()).flatten() else { return };
+            let _ = this.update(cx, |t, cx| t.open_pgn(paths, cx));
+        })
+        .detach();
+    }
+
+    /// Lists the games of a PGN file, chosen or dropped on the window. A single game opens at once.
+    pub(super) fn open_pgn(&mut self, paths: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+        let is_pgn = |p: &std::path::PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pgn"));
+        // A live game stays in front.
+        if self.play.in_running_game() {
+            return;
+        }
+        let Some(path) = paths.iter().find(|p| is_pgn(p)).cloned() else {
+            // Pictures dropped beside the skin importer mean nothing here.
+            if !matches!(self.screen, Screen::Appearance) {
+                self.screen = Screen::Games;
+                self.error = Some("That is not a PGN file. Its name has to end in .pgn.".into());
+                cx.notify();
+            }
+            return;
+        };
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.board.reset();
+        self.error = None;
+        self.screen = Screen::Games;
+        self.lookup =
+            Some(Lookup { source: Source::File, user: name, games: Vec::new(), loading: true, error: None, note: None, shown: PAGE });
+        self.lookup_gen += 1;
+        let generation = self.lookup_gen;
+        self.in_background(cx, move || crate::pgn_file::read(&path), move |t, r, cx| {
+            if t.lookup_gen != generation {
+                return;
+            }
+            let Some(l) = t.lookup.as_mut() else { return };
+            l.loading = false;
+            match r {
+                Ok(o) => {
+                    let mut notes = Vec::new();
+                    if o.more {
+                        notes.push(format!("Only the first {} games are listed.", crate::pgn_file::MAX_GAMES));
+                    }
+                    if o.skipped > 0 {
+                        notes.push(format!(
+                            "{} left out: another start position, a variant, or moves that can't be read.",
+                            if o.skipped == 1 { "1 game was".to_string() } else { format!("{} games were", o.skipped) }
+                        ));
+                    }
+                    l.note = (!notes.is_empty()).then(|| notes.join(" "));
+                    l.games = o.games;
+                    if l.games.len() == 1 && l.note.is_none() && matches!(t.screen, Screen::Games) {
+                        t.open_game(0, cx);
+                    }
+                }
+                Err(e) => l.error = Some(e),
+            }
+        });
+        cx.notify();
+    }
+
+    /// Whose side a game is shown from: yours, when you played it.
+    fn file_user(&self, g: &Game) -> String {
+        let black = self.is_me(Source::File, &g.black.username) && !self.is_me(Source::File, &g.white.username);
+        if black { &g.black } else { &g.white }.username.clone()
     }
 
     fn show_my_games(&mut self, cx: &mut Context<Self>) {
@@ -300,6 +388,7 @@ impl ChessApp {
             None => (&self.games, self.cfg.lichess_username.clone()),
         };
         let Some(game) = games.get(idx).cloned() else { return };
+        let user = if game.source == Source::File { self.file_user(&game) } else { user };
         self.review_game(game, user, cx);
     }
 
@@ -541,17 +630,48 @@ impl ChessApp {
         } else if games.is_empty() {
             list = list.child(line(format!("{user} has no recent games on {}.", source.name()), th().muted));
         }
-        for (i, g) in games.iter().enumerate() {
+        let file = source == Source::File;
+        let (shown, note) = self.lookup.as_ref().map_or((usize::MAX, None), |l| (l.shown, l.note.clone()));
+        let list_name = user.clone();
+        for (i, g) in games.iter().take(shown).enumerate() {
+            let user = if file { self.file_user(g) } else { list_name.clone() };
+            // Two strangers: the result in numbers, nobody won or lost.
+            let strangers = file && !self.is_me(source, &user);
             let me_white = g.user_is_white(&user);
             let opp = if me_white { &g.black } else { &g.white };
             let reviewed = storage::has_analysis(&g.id());
             let meta = |t: String| div().text_size(u(12.)).text_color(rgb(th().muted)).child(t);
             let ending = result_view::ending(g);
-            let mut about = format!("by {}", g.end_reason());
-            if let Some((_, moves)) = &ending {
-                about += &format!(" · {moves} moves");
+            let mut about = Vec::new();
+            if !g.end_reason().is_empty() {
+                about.push(if file { capitalize(g.end_reason()) } else { format!("by {}", g.end_reason()) });
             }
-            about += &format!(" · {}", capitalize(&g.time_class));
+            if let Some((_, moves)) = &ending {
+                about.push(format!("{moves} moves"));
+            }
+            if !g.time_class.is_empty() {
+                about.push(capitalize(&g.time_class));
+            }
+            let about = about.join(" · ");
+            let title = if strangers { format!("{} – {}", g.white.username, g.black.username) } else { opp.username.clone() };
+            let badge = if strangers {
+                div()
+                    .w(u(56.))
+                    .flex_shrink_0()
+                    .flex()
+                    .justify_center()
+                    .font_family(title_font())
+                    .text_size(u(20.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(match (g.winner, review::header(&g.pgn, "Result").as_deref()) {
+                        (Some(Color::White), _) => "1–0",
+                        (Some(Color::Black), _) => "0–1",
+                        (None, Some("1/2-1/2")) => "½–½",
+                        _ => "–",
+                    })
+            } else {
+                result_view::emblem(g.outcome_for(&user), 56.)
+            };
             list = list.child(
                 div()
                     .id(("game", i))
@@ -568,7 +688,7 @@ impl ChessApp {
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(th().raised)).border_color(rgb(th().line)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_game(i, cx)))
-                    .child(result_view::emblem(g.outcome_for(&user), 56.))
+                    .child(badge)
                     .child(
                         div()
                             .flex_1()
@@ -581,10 +701,10 @@ impl ChessApp {
                                     .flex()
                                     .items_center()
                                     .gap(u(8.))
-                                    .child(div().text_size(u(15.)).font_weight(FontWeight::SEMIBOLD).child(opp.username.clone()))
-                                    .children((opp.rating > 0).then(|| meta(opp.rating.to_string()))),
+                                    .child(div().min_w_0().truncate().text_size(u(15.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                                    .children((opp.rating > 0 && !strangers).then(|| meta(opp.rating.to_string()))),
                             )
-                            .child(meta(about)),
+                            .child(meta(about).truncate()),
                     )
                     .child(
                         div()
@@ -592,7 +712,7 @@ impl ChessApp {
                             .flex_col()
                             .items_end()
                             .gap(u(4.))
-                            .child(meta(chesscom::format_date(g.end_time)))
+                            .children((g.end_time > 0).then(|| meta(chesscom::format_date(g.end_time))))
                             .child(
                                 div()
                                     .text_size(u(12.))
@@ -604,6 +724,21 @@ impl ChessApp {
                     .children(ending.map(|(pos, _)| board_view::mini_board(&crate::skins::current(), &pos, !me_white, 96.).border(bw()).border_color(rgb(th().line)))),
             );
         }
+        if games.len() > shown {
+            list = list.child(
+                div().flex().justify_center().flex_shrink_0().child(
+                    button("more-games", format!("Show {} more", (games.len() - shown).min(PAGE)), false).on_click(cx.listener(
+                        |t, _: &ClickEvent, _, cx| {
+                            if let Some(l) = t.lookup.as_mut() {
+                                l.shown += PAGE;
+                            }
+                            cx.notify();
+                        },
+                    )),
+                ),
+            );
+        }
+        let yours = !file && !user.is_empty() && self.is_me(source, &user);
         let site = |id: &'static str, s: Source| {
             shell::seg_button(id.into(), s.name(), self.cfg.tab == s)
                 .on_click(cx.listener(move |t, _: &ClickEvent, _, cx| t.set_lookup_site(s, cx)))
@@ -615,14 +750,21 @@ impl ChessApp {
             .child(shell::seg_box().w(u(200.)).child(site("site-li", Source::Lichess)).child(site("site-cc", Source::ChessCom)))
             .child(text_field(&self.lookup_text, &format!("Any {} username", self.cfg.tab.name()), true).flex_1().h(u(36.)).text_size(u(14.)))
             .child(button("look-up", "Show games", false).h(u(36.)).on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.look_up(cx))))
-            .children((!mine && !self.cfg.lichess_username.is_empty()).then(|| {
-                button("my-games", "Back to my games", false)
+            .child(button("open-pgn", "Open a PGN file", false).h(u(36.)).on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.pick_pgn(cx))))
+            .children((!mine && (file || !self.cfg.lichess_username.is_empty())).then(|| {
+                button("my-games", if self.cfg.lichess_username.is_empty() { "Close" } else { "Back to my games" }, false)
                     .h(u(36.))
                     .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.show_my_games(cx)))
             }));
-        let title = if mine { "Your games".to_string() } else { format!("Games of {user}") };
+        let title = if mine { "Your games".to_string() } else if file { user.clone() } else { format!("Games of {user}") };
         let sub = if user.is_empty() {
-            "Look up any player on Lichess or chess.com.".to_string()
+            "Look up any player on Lichess or chess.com, or drop a PGN file on the window.".to_string()
+        } else if file {
+            match games.len() {
+                0 => "Games from a file on this Mac.".to_string(),
+                1 => "One game. Pick it to review.".to_string(),
+                n => format!("{n} games. Pick one to review."),
+            }
         } else {
             format!("{user} on {}. Pick a game to review.", source.name())
         };
@@ -661,7 +803,7 @@ impl ChessApp {
                                 |t, _: &ClickEvent, _, cx| t.toggle_chesscom_me(cx),
                             ))
                         }))
-                        .children((!user.is_empty()).then(|| {
+                        .children((!user.is_empty() && !file).then(|| {
                             button("refresh", "Refresh", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
                                 match t.lookup.as_ref().map(|l| (l.source, l.user.clone())) {
                                     Some((s, name)) => t.fetch_lookup(s, name, cx),
@@ -675,6 +817,8 @@ impl ChessApp {
                         ),
                 )
                 .child(finder)
+                .children(note.map(|n| div().text_size(u(13.)).text_color(rgb(th().muted)).child(n)))
+                .children(yours.then(|| self.auto_switch("auto-games", cx)))
                 .children(self.error.clone().map(|e| div().text_color(rgb(th().loss)).child(e)))
                 .child(list),
         )

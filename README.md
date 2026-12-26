@@ -24,11 +24,15 @@ A free, native Mac app for your chess.com and Lichess games.
 
 ## See where the game turned
 
-Pick a game and Patzer checks every move. You get accuracy for both players, a grade for each move from Brilliant to Blunder, and the evaluation as a graph. Press `N` to jump to your next mistake and `B` to watch the better line on the board.
+Pick a game and Patzer checks every move. You get accuracy for both players, a grade for each move from Brilliant to Blunder, and the evaluation as a graph. The summary lists the few moves that decided the game. Press `N` to jump to your next mistake and `B` to watch the better line on the board.
 
 The bars under the graph show how long you thought about each move, so you see which mistakes came from playing too fast.
 
 ![The better line played out on the board after a mistake](docs/images/better-line.webp)
+
+Or press `T` and find the better move yourself. Then play on against Stockfish and see whether you can hold what you found.
+
+**You don't have to start any of this.** Finish a game on Lichess, and a minute later its review waits on Home. chess.com games are picked up too.
 
 ## Train on your own mistakes
 
@@ -38,13 +42,15 @@ Every review saves your worst moves as exercises. Find the better move, and the 
 
 ## Know what costs you points
 
-Insights puts your reviewed games side by side: accuracy over time, opening, middlegame and endgame, the kinds of mistakes you make, and how each opening scores for you. One button reviews your last 20 games in the background.
+Insights puts your reviewed games side by side: accuracy over time, opening, middlegame and endgame, the kinds of mistakes you make, your rating, and how you score with each colour and each opening. One button reviews your last 20 games in the background.
 
 ![Insights: accuracy per game, per phase, kinds of mistakes and results per opening](docs/images/insights.webp)
 
-## Remember your openings
+## Learn and remember your openings
 
-Save the lines you want to play, or paste a PGN with all its variations. Patzer plays the other side and asks for your moves until you know them. Reviews then tell you where a game left your lines.
+Twelve openings are explained move by move, with the answers to what opponents play instead. Save one, add your own lines, or paste a PGN with all its variations. Patzer plays the other side and asks for your moves until you know them. Reviews then tell you where a game left your lines.
+
+![An opening lesson: the opponent leaves the main line of the Italian Game, and the lesson explains the answer](docs/images/opening-lesson.webp)
 
 ![Drilling a saved opening line](docs/images/openings.webp)
 
@@ -66,7 +72,7 @@ Drills for coordinates and board vision, basic checkmates, tactic motifs and the
 </tr>
 </table>
 
-There is more: an analysis board with opening explorer and endgame tablebase, Lichess TV, live broadcasts, studies, teams and player profiles. The [manual](docs/manual.md) covers all of it.
+There is more: PGN files you drop on the window, an analysis board with opening explorer and endgame tablebase, Lichess TV, live broadcasts, studies, teams and player profiles. The [manual](docs/manual.md) covers all of it.
 
 ## Make it yours
 

@@ -28,6 +28,8 @@ pub(super) enum Page {
     Lessons(Module),
     Lesson,
     Tactics,
+    Openings,
+    Opening,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -147,7 +149,7 @@ struct EngineReq {
 }
 
 /// Side of one square in the lesson cards' 5x5 pictures.
-const DIAGRAM_SQ: f32 = 31.6;
+const DIAGRAM_SQ: f32 = 27.8;
 
 /// A small 5x5 board for a lesson card, in the chosen skin. Squares are (file, row from the top).
 fn lesson_diagram(
@@ -214,6 +216,7 @@ pub(super) struct LearnUi {
     colour: ColourDrill,
     knight: KnightDrill,
     run: Option<LessonRun>,
+    pub(super) opening: Option<lessons_view::OpeningRun>,
     /// Bumped whenever a drill or lesson restarts, so stale timers and replies are dropped.
     generation: u64,
     engine: Option<mpsc::Sender<EngineReq>>,
@@ -255,6 +258,7 @@ impl LearnUi {
                 flipped: false,
             },
             run: None,
+            opening: None,
             generation: 0,
             engine: None,
             loaded: false,
@@ -346,7 +350,7 @@ impl ChessApp {
         cx.notify();
     }
 
-    fn learn_go(&mut self, page: Page, cx: &mut Context<Self>) {
+    pub(super) fn learn_go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.board.reset();
         self.learn.generation += 1;
         for round in [&mut self.learn.coord.round, &mut self.learn.colour.round] {
@@ -561,7 +565,7 @@ impl ChessApp {
 
     /// Learn pages that show a big board (for the board-and-pieces picker).
     pub(super) fn learn_has_board(&self) -> bool {
-        matches!(self.learn.page, Page::Coords | Page::Colours | Page::Knight | Page::Lesson)
+        matches!(self.learn.page, Page::Coords | Page::Colours | Page::Knight | Page::Lesson | Page::Opening)
     }
 
     /// Drills where clicking the board answers instead of moving pieces.
@@ -601,6 +605,7 @@ impl ChessApp {
             Page::Coords => self.learn.coord.flipped,
             Page::Knight => self.learn.knight.flipped,
             Page::Lesson => self.learn.run.as_ref().is_some_and(|r| r.me == Color::Black),
+            Page::Opening => self.opening_flipped(),
             _ => false,
         }
     }
@@ -611,6 +616,7 @@ impl ChessApp {
                 let r = self.learn.run.as_ref()?;
                 (r.outcome.is_none()).then(|| (r.pos.clone(), r.me))
             }
+            Page::Opening => self.opening_board_source(),
             // Drills take clicks on any square (handled before piece picking).
             Page::Coords | Page::Knight => Some((Chess::default(), Color::White)),
             _ => None,
@@ -734,6 +740,9 @@ impl ChessApp {
     }
 
     pub(super) fn learn_move(&mut self, m: Move, cx: &mut Context<Self>) {
+        if self.learn.page == Page::Opening {
+            return self.opening_move(m, cx);
+        }
         let Some(r) = self.learn.run.as_mut() else { return };
         if r.outcome.is_some() || r.thinking || r.pos.turn() != r.me {
             return;
@@ -791,6 +800,7 @@ impl ChessApp {
             let back = match self.learn.page {
                 Page::Home => Page::Home,
                 Page::Lesson => self.learn.run.as_ref().map(|r| Page::Lessons(r.lesson.module)).unwrap_or(Page::Home),
+                Page::Opening => Page::Openings,
                 _ => Page::Home,
             };
             self.learn_go(back, cx);
@@ -841,6 +851,7 @@ impl ChessApp {
                     cx.notify();
                 }
             }
+            Page::Opening => self.opening_key(key, cx),
             Page::Lesson if key == "h" => self.lesson_hint(cx),
             _ => {}
         }
@@ -857,11 +868,13 @@ impl ChessApp {
             Page::Lessons(m) => self.lessons_view(m, cx),
             Page::Lesson => self.lesson_view(sq, cx),
             Page::Tactics => self.tactics_view(cx),
+            Page::Openings => self.openings_list_view(cx),
+            Page::Opening => self.opening_view(sq, cx),
         }
     }
 
     /// The scrolling column used by the list pages.
-    fn learn_page(&self, id: &'static str, title: &str, sub: &str, back: bool, body: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+    pub(super) fn learn_page(&self, id: &'static str, title: &str, sub: &str, back: bool, body: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         let head = div()
             .flex()
             .items_center()
@@ -871,6 +884,8 @@ impl ChessApp {
             })
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
                     .flex()
                     .flex_col()
                     .gap(u(4.))
@@ -892,6 +907,7 @@ impl ChessApp {
         let best_name = ["white", "black", "random"].iter().map(|s| self.pref_u32(&format!("learn.best.coord.name.{s}"))).max().unwrap_or(0);
         let (mate_s, mate_t) = self.module_stars(Module::Checkmates);
         let (end_s, end_t) = self.module_stars(Module::Endgames);
+        let (open_s, open_t) = self.openings_learned();
         let perfect = self.pref_u32("learn.knight.perfect");
         let colour_best = self.pref_u32("learn.best.colour");
 
@@ -900,7 +916,7 @@ impl ChessApp {
             card()
                 .id(id)
                 .relative()
-                .w(u(180.))
+                .w(u(160.))
                 .p(u(10.))
                 .flex()
                 .flex_col()
@@ -990,9 +1006,23 @@ impl ChessApp {
                     None,
                 )
                 .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.learn_go(Page::Lessons(Module::Endgames), cx))),
+            )
+            .child(
+                module(
+                    "lm-openings",
+                    "6. Openings",
+                    diagram(
+                        &[(2, 2, brass, 0.4), (3, 2, brass, 0.4)],
+                        &[(2, 2, Pawn, White), (3, 2, Pawn, Black), (4, 3, Knight, White), (1, 3, Role::Bishop, White)],
+                        &[(4, 3, 3, 2)],
+                    ),
+                    format!("{open_s} of {open_t} learned"),
+                    None,
+                )
+                .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.learn_go(Page::Openings, cx))),
             );
         let tip = card().p(u(16.)).text_size(u(13.)).text_color(rgb(th().muted)).child(
-            "A plan most coaches agree on: learn the board first, then the basic mates and tactic patterns, then king-and-pawn endgames. \
+            "A plan most coaches agree on: learn the board first, then the basic mates and tactic patterns, then king-and-pawn endgames, and one or two openings per colour. \
              After that, a few puzzles a day (Puzzles in the sidebar) and reviewing your own games do the most.",
         );
         self.learn_page("learn-home", "Learn", "Short lessons and drills, in the order most coaches recommend.", false, div().flex().flex_col().gap(u(16.)).child(grid).child(tip), cx)

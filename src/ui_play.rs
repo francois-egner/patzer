@@ -219,6 +219,20 @@ fn days_words(d: u32) -> String {
     if d == 1 { "1 day per move".into() } else { format!("{d} days per move") }
 }
 
+/// Plays a macOS system sound. Silent in tests.
+pub(super) fn play_file(s: Sound) {
+    if cfg!(test) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _ = std::process::Command::new("afplay")
+            .arg(s.file())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    });
+}
+
 impl ChessApp {
     fn token_str(&self) -> String {
         self.token.clone().unwrap_or_default()
@@ -268,17 +282,9 @@ impl ChessApp {
 
     /// Play a macOS system sound without waiting for it.
     fn play_sound(&self, s: Sound) {
-        if !self.sound_on() {
-            return;
+        if self.sound_on() {
+            play_file(s);
         }
-        let file = s.file();
-        std::thread::spawn(move || {
-            let _ = std::process::Command::new("afplay")
-                .arg(file)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
-        });
     }
 
     /// Ask Lichess for the games in progress (and whose turn it is).
@@ -441,6 +447,7 @@ impl ChessApp {
                 }
                 let me = self.cfg.lichess_username.clone();
                 let mut sound = None;
+                let mut ended = false;
                 let mut try_premove = false;
                 if let Phase::Live(l) = &mut p.phase {
                     if l.id != id {
@@ -480,6 +487,7 @@ impl ChessApp {
                                     l.offered_draw = false;
                                     if !was_over {
                                         sound = Some(Sound::End);
+                                        ended = true;
                                     }
                                 }
                                 try_premove = true;
@@ -504,6 +512,9 @@ impl ChessApp {
                 }
                 if let Some(s) = sound {
                     self.play_sound(s);
+                }
+                if ended {
+                    self.auto_after_game(cx);
                 }
                 if try_premove {
                     self.run_premove();

@@ -2,7 +2,7 @@
 
 use super::training_view::{empty_state, tile};
 use super::*;
-use crate::insights::{Facts, PHASES, Record, summarise};
+use crate::insights::{Facts, PHASES, Record, rated, summarise};
 use crate::review::ErrorKind;
 
 /// Games one press of the button reviews.
@@ -16,9 +16,43 @@ pub(super) struct InsightsUi {
     class: String,
     pub(super) note: Option<String>,
     loading: bool,
-    /// The game under the pointer in the accuracy chart.
-    hover: Option<usize>,
-    chart: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Only games of the last days; 0 for all.
+    days: i64,
+    /// The chart and the game in it under the pointer.
+    hover: Option<(usize, usize)>,
+    /// Where the charts are on the screen: accuracy, rating.
+    charts: [Rc<Cell<Option<Bounds<Pixels>>>>; 2],
+}
+
+/// Choices for the time looked at, in days.
+const PERIODS: [(i64, &str); 4] = [(30, "30 days"), (90, "3 months"), (365, "1 year"), (0, "All time")];
+
+/// One line over your games, oldest left.
+struct Chart {
+    /// 0 accuracy, 1 rating.
+    which: usize,
+    title: String,
+    values: Vec<f32>,
+    lo: f32,
+    hi: f32,
+    /// What pointing at each game says.
+    captions: Vec<String>,
+    dates: (i64, i64),
+}
+
+/// Round bounds around the values, `step` apart, so that differences stay visible.
+fn bounds_for(values: &[f32], step: f32) -> (f32, f32) {
+    let lo = (values.iter().copied().fold(f32::MAX, f32::min) / step).floor() * step;
+    let hi = (values.iter().copied().fold(f32::MIN, f32::max) / step).ceil() * step;
+    (lo, hi.max(lo + 2.0 * step))
+}
+
+fn result_word(g: &Facts) -> &'static str {
+    match g.outcome.as_str() {
+        "win" => "won",
+        "draw" => "drew",
+        _ => "lost",
+    }
 }
 
 impl InsightsUi {
@@ -29,8 +63,9 @@ impl InsightsUi {
             class: String::new(),
             note: None,
             loading: false,
+            days: 0,
             hover: None,
-            chart: Rc::new(Cell::new(None)),
+            charts: Default::default(),
         }
     }
 }
@@ -67,7 +102,7 @@ impl ChessApp {
 
     /// Reviews the latest games that aren't in the statistics yet.
     fn insights_review(&mut self, cx: &mut Context<Self>) {
-        if self.insights.loading || self.batch.is_some() {
+        if self.insights.loading || self.batch.as_ref().is_some_and(|b| !b.auto) {
             return;
         }
         if engine::find_stockfish().is_none() {
@@ -84,6 +119,9 @@ impl ChessApp {
             t.insights.loading = false;
             match r {
                 Ok(games) => {
+                    if t.insights.record.fill_ratings(&games, &user) {
+                        t.insights.record.save();
+                    }
                     let new: Vec<(Game, String)> = games
                         .into_iter()
                         .take(BATCH)
@@ -93,7 +131,7 @@ impl ChessApp {
                     if new.is_empty() {
                         t.insights.note = Some(format!("Your last {BATCH} games are already in here."));
                     }
-                    t.batch_start(new, cx);
+                    t.batch_start(new, false, cx);
                 }
                 Err(e) => t.insights.note = Some(e),
             }
@@ -179,7 +217,7 @@ impl ChessApp {
                 )
                 .child(button("in-stop", "Stop", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.batch_stop(cx))))
         });
-        let busy = self.batch.is_some();
+        let busy = self.batch.as_ref().is_some_and(|b| !b.auto);
         let loading = self.insights.loading;
         let label = if loading { "Loading your games…".to_string() } else { format!("Review my last {BATCH} games") };
         let add = |primary: bool, cx: &mut Context<Self>| {
@@ -201,9 +239,29 @@ impl ChessApp {
             return col.children(progress).children(intro).children(note);
         }
 
-        let shown: Vec<&Facts> = all.iter().filter(|f| class.is_empty() || f.time_class == class).collect();
+        let days = self.insights.days;
+        let since = if days == 0 { 0 } else { storage::now() - days * 86_400 };
+        let shown: Vec<&Facts> =
+            all.iter().filter(|f| (class.is_empty() || f.time_class == class) && f.date >= since).collect();
         let s = summarise(&shown);
+        let mut periods = div().flex().flex_wrap().items_center().gap(u(8.));
+        for (d, label) in PERIODS {
+            periods = periods.child(chip(format!("in-days-{d}"), label, d == days).on_click(cx.listener(
+                move |t, _: &ClickEvent, _, cx| {
+                    t.insights.days = d;
+                    t.insights.hover = None;
+                    cx.notify();
+                },
+            )));
+        }
+        let periods = periods.child(div().flex_1()).child(self.auto_switch("auto-insights", cx));
         let top = div().flex().items_center().gap(u(12.)).child(filters.flex_1()).children((!busy).then(|| add(false, cx)));
+
+        if shown.is_empty() {
+            return col.children(progress).child(top).child(periods).children(note).child(
+                card().p(u(20.)).text_size(u(14.)).text_color(rgb(th().muted)).child("No reviewed games in this time. Pick a longer one."),
+            );
+        }
 
         // ----- the one thing to work on -----
         let advice = s.main_weakness().map(|(k, n)| {
@@ -301,13 +359,67 @@ impl ChessApp {
             );
         }
 
-        let chart = (shown.len() > 1).then(|| self.accuracy_chart(&shown, cx));
+        // ----- as White and as Black -----
+        let mut sides = card().p(u(20.)).flex().flex_col().child(heading("With White and with Black").pb(u(8.))).child(
+            div()
+                .flex()
+                .h(u(26.))
+                .items_center()
+                .child(div().flex_1().text_size(u(12.)).text_color(rgb(th().muted)).child("Your colour"))
+                .child(head(80., "Games"))
+                .child(head(150., "Won / drawn / lost"))
+                .child(head(80., "Points"))
+                .child(head(80., "Accuracy")),
+        );
+        for (name, r) in ["White", "Black"].into_iter().zip(s.sides) {
+            let some = |t: String| if r.games == 0 { "–".to_string() } else { t };
+            sides = sides.child(
+                div()
+                    .flex()
+                    .h(u(34.))
+                    .items_center()
+                    .border_t_1()
+                    .border_color(rgb(th().line))
+                    .child(div().flex_1().text_size(u(14.)).font_weight(FontWeight::SEMIBOLD).child(name))
+                    .child(cell(80., r.games.to_string()))
+                    .child(cell(150., format!("{} / {} / {}", r.wins, r.draws, r.games - r.wins - r.draws)))
+                    .child(cell(80., some(format!("{:.0}%", r.score()))))
+                    .child(cell(80., some(format!("{:.1}", r.accuracy)))),
+            );
+        }
+
+        let dates = |v: &[&Facts]| (v[0].date, v[v.len() - 1].date);
+        let chart = (shown.len() > 1).then(|| {
+            let values: Vec<f32> = shown.iter().map(|g| g.accuracy as f32).collect();
+            let lo = bounds_for(&values, 10.0).0.min(90.0);
+            let captions = shown
+                .iter()
+                .map(|g| format!("{:.1} · {} against {} · {}", g.accuracy, result_word(g), g.opponent, chesscom::format_date(g.date)))
+                .collect();
+            let title = "Accuracy, game by game".to_string();
+            self.line_chart(Chart { which: 0, title, values, lo, hi: 100.0, captions, dates: dates(&shown) }, cx)
+        });
+        let (speed, points) = rated(&shown, &class);
+        let rating = (points.len() > 1).then(|| {
+            let values: Vec<f32> = points.iter().map(|g| g.rating as f32).collect();
+            let (lo, hi) = bounds_for(&values, 25.0);
+            let captions = points
+                .iter()
+                .map(|g| format!("{} · {} against {} · {}", g.rating, result_word(g), g.opponent, chesscom::format_date(g.date)))
+                .collect();
+            let change = points[points.len() - 1].rating as i64 - points[0].rating as i64;
+            let title = format!("{} rating, {change:+} over {} games", capitalize(&speed), points.len());
+            self.line_chart(Chart { which: 1, title, values, lo, hi, captions, dates: dates(&points) }, cx)
+        });
         col.children(progress)
             .child(top)
+            .child(periods)
             .children(note)
             .children(advice)
             .child(tiles)
             .children(chart)
+            .children(rating)
+            .child(sides)
             .child(phases)
             .child(kinds)
             .children((!s.openings.is_empty()).then_some(openings))
@@ -328,40 +440,26 @@ impl ChessApp {
         }))
     }
 
-    /// Accuracy of each game, oldest left. The pointer picks a game.
-    fn accuracy_chart(&self, games: &[&Facts], cx: &mut Context<Self>) -> gpui::Div {
+    /// A value per game, oldest left. The pointer picks a game.
+    fn line_chart(&self, chart: Chart, cx: &mut Context<Self>) -> gpui::Div {
         const H: f32 = 150.0;
-        let values: Vec<f32> = games.iter().map(|g| g.accuracy as f32).collect();
+        let Chart { which, title, values, lo, hi, captions, dates } = chart;
         let n = values.len();
-        // Round bounds around the data, so differences stay visible.
-        let lo = (values.iter().copied().fold(100.0, f32::min) / 10.0).floor() * 10.0;
-        let lo = lo.min(90.0);
-        let hover = self.insights.hover.filter(|h| *h < n);
-        let caption = match hover {
-            Some(i) => {
-                let g = games[i];
-                let result = match g.outcome.as_str() {
-                    "win" => "won",
-                    "draw" => "drew",
-                    _ => "lost",
-                };
-                format!("{:.1} · {result} against {} · {}", g.accuracy, g.opponent, chesscom::format_date(g.date))
-            }
-            None => "Point at a game to see it".into(),
-        };
-        let bounds = self.insights.chart.clone();
+        let hover = self.insights.hover.filter(|h| h.0 == which && h.1 < n).map(|h| h.1);
+        let caption = hover.map(|i| captions[i].clone()).unwrap_or_else(|| "Point at a game to see it".into());
+        let bounds = self.insights.charts[which].clone();
         let for_move = bounds.clone();
         let axis = |t: String| div().text_size(u(11.)).text_color(rgb(th().muted)).child(t);
         let plot = div()
-            .id("acc-chart")
+            .id(("in-chart", which))
             .flex_1()
             .h(u(H))
             .on_mouse_move(cx.listener(move |t, ev: &gpui::MouseMoveEvent, _, cx| {
                 let Some(b) = for_move.get() else { return };
                 let share = f32::from(ev.position.x - b.origin.x) / f32::from(b.size.width);
                 let i = (share * (n - 1) as f32).round().clamp(0.0, (n - 1) as f32) as usize;
-                if t.insights.hover != Some(i) {
-                    t.insights.hover = Some(i);
+                if t.insights.hover != Some((which, i)) {
+                    t.insights.hover = Some((which, i));
                     cx.notify();
                 }
             }))
@@ -381,7 +479,7 @@ impl ChessApp {
                         let pad = 5.0;
                         let xy = |i: usize| {
                             let x = i as f32 / (n - 1) as f32 * w;
-                            let y = pad + (100.0 - values[i]) / (100.0 - lo) * (h - 2.0 * pad);
+                            let y = pad + (hi - values[i]) / (hi - lo) * (h - 2.0 * pad);
                             (x, y)
                         };
                         for y in [pad, h / 2.0, h - pad] {
@@ -422,7 +520,7 @@ impl ChessApp {
                 div()
                     .flex()
                     .items_center()
-                    .child(heading("Accuracy, game by game").flex_1())
+                    .child(heading(&title).flex_1())
                     .child(div().text_size(u(12.)).text_color(rgb(th().muted)).child(caption)),
             )
             .child(
@@ -436,8 +534,8 @@ impl ChessApp {
                             .flex_col()
                             .justify_between()
                             .items_end()
-                            .child(axis("100".into()))
-                            .child(axis(format!("{:.0}", (100.0 + lo) / 2.0)))
+                            .child(axis(format!("{hi:.0}")))
+                            .child(axis(format!("{:.0}", (hi + lo) / 2.0)))
                             .child(axis(format!("{lo:.0}"))),
                     )
                     .child(plot),
@@ -447,8 +545,8 @@ impl ChessApp {
                     .flex()
                     .justify_between()
                     .pl(u(30.))
-                    .child(axis(chesscom::format_date(games[0].date)))
-                    .child(axis(chesscom::format_date(games[n - 1].date))),
+                    .child(axis(chesscom::format_date(dates.0)))
+                    .child(axis(chesscom::format_date(dates.1))),
             )
     }
 }

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0] - 2026-12-26
+
+### Added
+- Your new games are reviewed by themselves: after a game on Lichess, when the app starts and every ten minutes. Home lists the results, and the mistakes are ready to practise. It uses half of the computer, waits while you play, and can be turned off under Games or Insights.
+- "Try again" (`T`) on a mistake in a review: find a better move on the board, with a hint if you need one, then play on for eight moves against Stockfish. Moves that give too much away are taken back.
+- Key moments: the summary of a review lists up to five moves that decided the game. Click one to see it.
+- Learn, Openings: twelve openings, six for White and six for Black. Each one is explained move by move, then you play it from memory, then you find the answers when the opponent plays something else. Save one to your openings with one click.
+- Insights: your rating as a curve, results with White and with Black, and a choice of 30 days, 3 months, 1 year or all time.
+- Open PGN files: drop one on the window or press "Open a PGN file" under Games. Games of yours in it count for Training.
+- Move sounds in reviews, puzzles, lessons, training and offline games. Appearance has a switch.
+
+### Modified
+- The summary of a review only lists the move grades that occur in the game. The move list appears with the first move.
+
+### Fixed
+- The title bar of a review no longer pushes the "Board & pieces" button out of the window.
+
 ## [0.3.0] - 2026-12-26
 
 ### Modified

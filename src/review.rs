@@ -58,7 +58,7 @@ fn clock_in(comment: &str) -> Option<u64> {
 /// Marks a clock time among the moves while a game record is read.
 const CLOCK_MARK: char = '\u{1}';
 
-fn header(pgn: &str, key: &str) -> Option<String> {
+pub fn header(pgn: &str, key: &str) -> Option<String> {
     let prefix = format!("[{key} \"");
     pgn.lines()
         .find(|l| l.starts_with(&prefix))
@@ -344,6 +344,38 @@ impl GameReview {
         self.moves.iter().filter(|m| m.color == color && m.class == class).count()
     }
 
+    /// The moves that decided the game, at most five, in the order they were played: the mistakes
+    /// that gave away most, and with room left the strongest finds.
+    pub fn key_moments(&self) -> Vec<usize> {
+        let decided = |i: usize| {
+            let w = self.evals[i].white_win_pct();
+            !(8.0..=92.0).contains(&w)
+        };
+        let mut found: Vec<&MoveReview> = self
+            .moves
+            .iter()
+            // Slips in a game that stays decided don't matter.
+            .filter(|m| m.class.is_serious() && m.loss >= 10.0 && !(decided(m.ply) && decided(m.ply + 1) && m.loss < 50.0))
+            .collect();
+        found.sort_by(|a, b| b.loss.total_cmp(&a.loss));
+        found.truncate(5);
+        let mut finds: Vec<&MoveReview> = self.moves.iter().filter(|m| m.class == Class::Brilliant).collect();
+        finds.extend(self.moves.iter().filter(|m| m.class == Class::Great));
+        let room = 3usize.saturating_sub(found.len());
+        found.extend(finds.into_iter().take(room));
+        found.sort_by_key(|m| m.ply);
+        found.into_iter().map(|m| m.ply).collect()
+    }
+
+    /// How the mover stood before and after a move: "even → lost".
+    pub fn swing(&self, ply: usize) -> String {
+        let c = self.moves[ply].color;
+        let (a, b) = (standing(win_for(self.evals[ply], c)), standing(win_for(self.evals[ply + 1], c)));
+        if a == b {
+            format!("{} {a}", if self.moves[ply].class.is_error() { "slips, still" } else { "stays" })
+        } else { format!("{a} → {b}") }
+    }
+
     /// Below this a move was played fast for the game's time control: 5 seconds in a 10-minute game.
     pub fn quick_ms(&self) -> Option<u64> {
         let (base, inc) = self.time_control?;
@@ -395,6 +427,17 @@ pub fn seconds(ms: u64) -> String {
         ..950 => format!("0.{} s", (ms + 50) / 100),
         950..60_000 => format!("{} s", (ms + 500) / 1000),
         _ => format!("{}:{:02} min", ms / 60_000, ms / 1000 % 60),
+    }
+}
+
+/// A win chance (0..100) in a word.
+fn standing(win: f64) -> &'static str {
+    match win {
+        90.0.. => "winning",
+        62.0..90.0 => "better",
+        38.0..62.0 => "even",
+        10.0..38.0 => "worse",
+        _ => "lost",
     }
 }
 
@@ -1207,5 +1250,18 @@ mod tests {
         let r = build_review(g, &analysis);
         let c = &r.moves[12].comment;
         assert!(c.contains("knight on b5"), "{c}");
+    }
+
+    #[test]
+    fn key_moments_are_the_big_swings() {
+        let (_, rv) = crate::mistakes::tests::sample();
+        // 2... Qh4 loses the queen, 3. d3 doesn't take it.
+        assert_eq!(rv.key_moments(), [3, 4]);
+        assert_eq!(rv.swing(3), "even → lost");
+        let mut same = rv;
+        same.evals[4] = same.evals[3];
+        assert_eq!(same.swing(3), "slips, still even");
+        let rv = crate::mistakes::tests::sample().1;
+        assert_eq!(rv.swing(4), "winning → even");
     }
 }

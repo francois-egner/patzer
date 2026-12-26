@@ -800,6 +800,7 @@ impl ChessApp {
             .children(self.error.clone().map(|e| div().text_size(u(13.)).text_color(rgb(th().loss)).child(e)))
             .children(self.signin_upgrade_banner(cx))
             .children(self.due_card(cx))
+            .children(self.auto_card(cx))
             .child(div().flex().gap(u(16.)).child(last_card).child(daily))
             .child(tiles)
             .children((!recent.is_empty()).then(|| {
@@ -920,6 +921,11 @@ impl ChessApp {
             cx.notify();
         }));
         let animate = switch("sw-animate", self.board.animate).on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.toggle_animate(cx)));
+        let sound_on = self.pref("board.sound") != Some("off");
+        let sound = switch("sw-sound", sound_on).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| {
+            t.set_pref("board.sound", if sound_on { "off" } else { "on" });
+            cx.notify();
+        }));
         let settings = card()
             .p(u(20.))
             .flex()
@@ -929,6 +935,7 @@ impl ChessApp {
             .child(setting_row("Legal-move dots", "Mark where the picked-up piece can go.", dots))
             .child(setting_row("Coordinates", "Show files and ranks on the board edge.", coords))
             .child(setting_row("Animate moves", "Pieces slide to their new square.", animate))
+            .child(setting_row("Move sounds", "In reviews, puzzles, lessons, training and offline games. Live games have their own switch.", sound))
             .child(setting_row(
                 "Arrows",
                 "Right-click and drag to draw an arrow, right-click a square to mark it. Shift, Option or Command change the colour. Left-click clears them.",

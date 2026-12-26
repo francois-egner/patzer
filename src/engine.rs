@@ -299,6 +299,8 @@ pub fn analyse_game(
     jobs: Vec<Job>,
     progress: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    // Leaves half of the computer to whatever else is running.
+    gentle: bool,
 ) -> Result<Vec<Vec<EngineLine>>, String> {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -307,7 +309,8 @@ pub fn analyse_game(
     let jobs = Arc::new(jobs);
     let next = Arc::new(AtomicUsize::new(0));
     let results: Arc<Mutex<Vec<Option<Vec<EngineLine>>>>> = Arc::new(Mutex::new(vec![None; n]));
-    let workers = worker_count().min(n.max(1));
+    let all = worker_count();
+    let workers = if gentle { (all / 2).max(1) } else { all }.min(n.max(1));
 
     let handles: Vec<_> = (0..workers)
         .map(|_| {
@@ -383,7 +386,7 @@ mod parallel_tests {
             .map(|(f, w)| Job { fen: f.to_string(), white_to_move: *w, game_over: false })
             .collect();
         let progress = Arc::new(AtomicUsize::new(0));
-        let out = analyse_game(jobs, progress.clone(), Arc::new(AtomicBool::new(false))).unwrap();
+        let out = analyse_game(jobs, progress.clone(), Arc::new(AtomicBool::new(false)), false).unwrap();
         assert_eq!(out.len(), 12);
         assert_eq!(progress.load(Ordering::Relaxed), 12);
         for (i, lines) in out.iter().enumerate() {
@@ -420,7 +423,7 @@ mod timing {
             .collect();
         let n = jobs.len();
         let t = std::time::Instant::now();
-        let lines = analyse_game(jobs, Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false))).unwrap();
+        let lines = analyse_game(jobs, Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)), false).unwrap();
         let s = t.elapsed().as_secs_f64();
         let review = crate::review::build_review(game, &lines);
         for m in review.moves.iter().filter(|m| m.class.is_error() || m.class.is_notable()) {
