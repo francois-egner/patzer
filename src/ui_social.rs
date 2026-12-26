@@ -301,6 +301,7 @@ pub(super) struct SocialUi {
     my_teams: Load<Vec<Team>>,
     team_query: String,
     team_results: Load<Vec<Team>>,
+    team_search_gen: u64,
     team: Option<TeamView>,
     leaders: Load<Vec<(String, Vec<Leader>)>>,
     leader_perf: String,
@@ -329,6 +330,7 @@ impl SocialUi {
             my_teams: Load::Idle,
             team_query: String::new(),
             team_results: Load::Idle,
+            team_search_gen: 0,
             team: None,
             leaders: Load::Idle,
             leader_perf: "blitz".into(),
@@ -597,6 +599,9 @@ impl ChessApp {
     fn social_send_message(&mut self, cx: &mut Context<Self>) {
         let Some(token) = self.token.clone() else { return };
         let Some(v) = self.social.profile.as_mut() else { return };
+        if v.busy {
+            return; // Enter pressed again while it is on its way.
+        }
         let (name, text, generation) = (v.name.clone(), v.message.clone(), v.generation);
         if text.trim().is_empty() {
             v.msg_result = Some(Err("Type a message first.".into()));
@@ -623,6 +628,9 @@ impl ChessApp {
     fn social_save_note(&mut self, cx: &mut Context<Self>) {
         let Some(token) = self.token.clone() else { return };
         let Some(v) = self.social.profile.as_mut() else { return };
+        if v.busy {
+            return; // Enter pressed again while it is on its way.
+        }
         let (name, text, generation) = (v.name.clone(), v.note.clone(), v.generation);
         if text.trim().is_empty() {
             v.note_result = Some(Err("Type a note first.".into()));
@@ -654,7 +662,13 @@ impl ChessApp {
     fn social_search_teams(&mut self, cx: &mut Context<Self>) {
         let q = self.social.team_query.clone();
         self.social.team_results = Load::Loading;
-        self.in_account(cx, move || li_social::search_teams(&q), |t, r, _| t.social.team_results = Load::from(r));
+        self.social.team_search_gen += 1;
+        let asked = self.social.team_search_gen;
+        self.in_account(cx, move || li_social::search_teams(&q), move |t, r, _| {
+            if t.social.team_search_gen == asked {
+                t.social.team_results = Load::from(r);
+            }
+        });
         cx.notify();
     }
 
@@ -694,6 +708,9 @@ impl ChessApp {
     fn social_join_team(&mut self, join: bool, cx: &mut Context<Self>) {
         let Some(token) = self.token.clone() else { return };
         let Some(v) = self.social.team.as_mut() else { return };
+        if v.busy || (join && v.data.ready().is_some_and(|t| t.joined == Some(true) || t.requested)) {
+            return;
+        }
         let open = v.data.ready().is_some_and(|t| t.open);
         if join && !open && v.message.trim().chars().count() < 30 {
             v.result = Some(Err("This team reviews requests: write a message of at least 30 letters.".into()));
@@ -745,6 +762,7 @@ impl ChessApp {
                 self.social.suggest.clear();
             } else if self.social.tab == Tab::Teams && self.social.team.is_some() {
                 self.social.team = None;
+                self.social_load_tab(cx);
             }
             cx.notify();
             return;

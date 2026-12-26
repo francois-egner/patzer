@@ -229,6 +229,7 @@ impl ChessApp {
         self.screen = Screen::Events;
         self.events.restored = true;
         self.events.result = None;
+        self.events.busy = false;
         self.events.password.clear();
         self.events.typing = false;
         self.events.team_choice.clear();
@@ -264,7 +265,7 @@ impl ChessApp {
                 let id = id.clone();
                 self.in_account(
                     cx,
-                    move || (li_events::swiss(&id, token.as_deref()), li_events::swiss_results(&id, 300)),
+                    move || (li_events::swiss(&id, token.as_deref()), li_events::swiss_results(&id, 2000)),
                     move |t, (s, r), _| {
                         if t.events.detail_gen != generation {
                             return;
@@ -297,9 +298,10 @@ impl ChessApp {
             let g = me.game_id.clone();
             if !g.is_empty() && !self.events.seen_games.contains(&g) {
                 self.events.seen_games.push(g.clone());
-                self.events.game_alert = Some(g);
                 if matches!(self.screen, Screen::Events) && !self.play.in_running_game() {
                     self.open_play(cx);
+                } else {
+                    self.events.game_alert = Some(g);
                 }
             }
         }
@@ -373,6 +375,9 @@ impl ChessApp {
 
     fn events_join(&mut self, cx: &mut Context<Self>) {
         let Some(token) = self.token.clone() else { return };
+        if self.events.busy {
+            return;
+        }
         let (pw, team) = (self.events.password.clone(), self.events.team_choice.clone());
         match &self.events.detail {
             Some(Detail::Arena { id, data, .. }) => {
@@ -391,6 +396,9 @@ impl ChessApp {
                     let id = id.clone();
                     move || li_events::join_arena(&token, &id, &pw, &team, started)
                 }, move |t, r, cx| {
+                    if t.events.detail.as_ref().is_none_or(|d| d.id() != id) {
+                        return;
+                    }
                     t.events.busy = false;
                     match r {
                         Ok(()) => {
@@ -412,7 +420,11 @@ impl ChessApp {
                 let id = id.clone();
                 self.events.busy = true;
                 self.events.result = None;
+                let asked = id.clone();
                 self.in_account(cx, move || li_events::join_swiss(&token, &id, &pw), move |t, r, cx| {
+                    if t.events.detail.as_ref().is_none_or(|d| d.id() != asked) {
+                        return;
+                    }
                     t.events.busy = false;
                     match r {
                         Ok(()) => {
@@ -459,6 +471,7 @@ impl ChessApp {
                 self.events.typing = false;
             } else {
                 self.events.detail = None;
+                self.events_load_tab(false, cx);
             }
         } else if self.events.typing {
             if ks.key == "enter" {

@@ -65,7 +65,6 @@ struct Palette {
     win: u32,
     loss: u32,
     draw: u32,
-    graph_bg: u32,
     shadow: u32,
 }
 
@@ -84,7 +83,7 @@ const DARK: Palette = Palette {
     win: 0x5cc27a,
     loss: 0xef6b5f,
     draw: 0x8a93a6,
-    graph_bg: 0x0d1016,
+
     shadow: 0x000000,
 };
 
@@ -103,39 +102,39 @@ const LIGHT: Palette = Palette {
     win: 0x2f9a52,
     loss: 0xd6453a,
     draw: 0x6c7486,
-    graph_bg: 0x1d2230,
+
     shadow: 0x1e283c,
 };
 
 const PIXEL_DARK: Palette = Palette {
     bg: 0x1d1430, side: 0x140d22, surface: 0x2c1f45, raised: 0x3a2a5a, line: 0x0b0612,
     text: 0xf4e7c6, muted: 0xa48fcf, faint: 0x6f5a96, brass: 0xe8a33c, brass_hi: 0xf2bd5c,
-    accent_ink: 0x1d1430, win: 0x6fd08c, loss: 0xef5b5b, draw: 0xa48fcf, graph_bg: 0x140d22, shadow: 0x0b0612,
+    accent_ink: 0x1d1430, win: 0x6fd08c, loss: 0xef5b5b, draw: 0xa48fcf, shadow: 0x0b0612,
 };
 const PIXEL_LIGHT: Palette = Palette {
     bg: 0xefe3bf, side: 0xe6d6aa, surface: 0xfbf3dc, raised: 0xecdcb2, line: 0x2b1d3a,
     text: 0x2b1d3a, muted: 0x6b5888, faint: 0x9d8ab8, brass: 0xc0661f, brass_hi: 0xa85414,
-    accent_ink: 0xfff8e6, win: 0x2f8a4a, loss: 0xc8372d, draw: 0x6b5888, graph_bg: 0x2c1f45, shadow: 0x8f7bab,
+    accent_ink: 0xfff8e6, win: 0x2f8a4a, loss: 0xc8372d, draw: 0x6b5888, shadow: 0x8f7bab,
 };
 const ANALOG_DARK: Palette = Palette {
     bg: 0x1f1812, side: 0x191410, surface: 0x2a2119, raised: 0x352a20, line: 0x45382a,
     text: 0xefe3cc, muted: 0xb09d80, faint: 0x7d6c55, brass: 0xd29a5a, brass_hi: 0xe0ad70,
-    accent_ink: 0x1f1812, win: 0x8fbf74, loss: 0xe07a5f, draw: 0xb09d80, graph_bg: 0x15100c, shadow: 0x000000,
+    accent_ink: 0x1f1812, win: 0x8fbf74, loss: 0xe07a5f, draw: 0xb09d80, shadow: 0x000000,
 };
 const ANALOG_LIGHT: Palette = Palette {
     bg: 0xf4ecdc, side: 0xebdfc6, surface: 0xfbf6ea, raised: 0xefe4cc, line: 0xd8c7a4,
     text: 0x2a2118, muted: 0x7a6a52, faint: 0xa8977a, brass: 0x6b4426, brass_hi: 0x573519,
-    accent_ink: 0xfbf6ea, win: 0x3d6b35, loss: 0xa8321f, draw: 0x7a6a52, graph_bg: 0x2a2119, shadow: 0x3b2414,
+    accent_ink: 0xfbf6ea, win: 0x3d6b35, loss: 0xa8321f, draw: 0x7a6a52, shadow: 0x3b2414,
 };
 const SWISS_DARK: Palette = Palette {
     bg: 0x0e0e0e, side: 0x0a0a0a, surface: 0x151515, raised: 0x1e1e1e, line: 0x2a2a2a,
     text: 0xf2f2f2, muted: 0x8c8c8c, faint: 0x5a5a5a, brass: 0xff4433, brass_hi: 0xff6655,
-    accent_ink: 0xffffff, win: 0x3fbf73, loss: 0xff4433, draw: 0x8c8c8c, graph_bg: 0x0a0a0a, shadow: 0x000000,
+    accent_ink: 0xffffff, win: 0x3fbf73, loss: 0xff4433, draw: 0x8c8c8c, shadow: 0x000000,
 };
 const SWISS_LIGHT: Palette = Palette {
     bg: 0xffffff, side: 0xf5f5f5, surface: 0xffffff, raised: 0xf2f2f2, line: 0xe5e5e5,
     text: 0x111111, muted: 0x6e6e6e, faint: 0xa6a6a6, brass: 0xe63322, brass_hi: 0xc92a1b,
-    accent_ink: 0xffffff, win: 0x1f8a4c, loss: 0xe63322, draw: 0x6e6e6e, graph_bg: 0x1a1a1a, shadow: 0x000000,
+    accent_ink: 0xffffff, win: 0x1f8a4c, loss: 0xe63322, draw: 0x6e6e6e, shadow: 0x000000,
 };
 
 /// How raised things cast a shadow.

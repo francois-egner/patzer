@@ -236,7 +236,11 @@ pub fn parse_verdicts(v: &Value) -> (Vec<(String, bool)>, bool) {
 }
 
 pub fn parse_arena_full(v: &Value) -> Option<ArenaFull> {
-    let arena = parse_arena(v)?;
+    let mut arena = parse_arena(v)?;
+    // The single-arena answer has no end time.
+    if arena.finishes_at == 0 && arena.starts_at > 0 {
+        arena.finishes_at = arena.starts_at + i64::from(arena.minutes) * 60_000;
+    }
     let standing = v.get("standing").cloned().unwrap_or(Value::Null);
     let me = v.get("me").filter(|m| m.is_object()).map(|m| ArenaMe {
         rank: u64_of(m, "rank") as u32,

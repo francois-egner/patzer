@@ -200,7 +200,12 @@ pub(super) struct WatchUi {
     round_loading: bool,
     round_error: Option<String>,
     polled_at: Option<Instant>,
-    pgn_loading: bool,
+    pgn_loading: Option<(String, String)>,
+    /// When the round on screen arrived (clocks count down from it).
+    round_at: Option<Instant>,
+    /// Increase with every player lookup and tournament request: late answers are dropped.
+    lookup_gen: u64,
+    tour_gen: u64,
     /// Last redraw for the ticking clocks of the round's boards.
     grid_drawn: Option<Instant>,
 
@@ -256,7 +261,10 @@ impl WatchUi {
             round_loading: false,
             round_error: None,
             polled_at: None,
-            pgn_loading: false,
+            pgn_loading: None,
+            round_at: None,
+            lookup_gen: 0,
+            tour_gen: 0,
             grid_drawn: None,
             streamers: None,
             streamers_loading: false,
@@ -571,6 +579,11 @@ impl ChessApp {
                         return;
                     }
                 }
+                // Lichess closes the stream of a finished game: nothing to reconnect to.
+                if on_game && w.game.as_ref().is_some_and(|g| g.result.is_some()) {
+                    w.stream_error = None;
+                    return;
+                }
                 w.stream_error = Some(match err {
                     Some(e) => format!("{e} Reconnecting…"),
                     None => "The stream closed. Reconnecting…".into(),
@@ -585,6 +598,9 @@ impl ChessApp {
 
     fn watch_set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.watch.tab = tab;
+        self.watch.lookup_gen += 1;
+        self.watch.find_busy = false;
+        self.watch.streamer_busy = None;
         self.watch.field = if tab == Tab::Find { self.watch.field } else { 0 };
         self.set_pref("watch.tab", tab.key());
         self.watch_tab_opened(cx);
@@ -647,6 +663,7 @@ impl ChessApp {
 
     fn open_lichess_game(&mut self, id: String, from: Tab, cx: &mut Context<Self>) {
         let w = &mut self.watch;
+        w.lookup_gen += 1;
         w.game = Some(Watched::new(Src::Lichess, &id));
         w.game_from = from;
         w.retry_at = None;
@@ -697,7 +714,13 @@ impl ChessApp {
         }
         self.watch.find_busy = true;
         self.watch.find_error = None;
-        self.in_background(cx, move || lw::current_game(&name), |t, r, cx| {
+        self.watch.lookup_gen += 1;
+        let asked = self.watch.lookup_gen;
+        self.in_background(cx, move || lw::current_game(&name), move |t, r, cx| {
+            if t.watch.lookup_gen != asked || !matches!(t.screen, Screen::Watch) {
+                t.watch.find_busy = false;
+                return;
+            }
             t.watch.find_busy = false;
             match r {
                 Ok((id, _)) => t.open_lichess_game(id, Tab::Find, cx),
@@ -711,8 +734,16 @@ impl ChessApp {
         self.watch.streamer_busy = Some(user.clone());
         self.watch.streamer_note = None;
         let name = user.clone();
+        self.watch.lookup_gen += 1;
+        let asked = self.watch.lookup_gen;
         self.in_background(cx, move || lw::current_game(&name), move |t, r, cx| {
+            if t.watch.lookup_gen != asked {
+                return;
+            }
             t.watch.streamer_busy = None;
+            if !matches!(t.screen, Screen::Watch) {
+                return;
+            }
             match r {
                 Ok((id, true)) => t.open_lichess_game(id, Tab::Streamers, cx),
                 Ok((_, false)) => {
@@ -750,6 +781,8 @@ impl ChessApp {
 
     fn open_tour(&mut self, id: String, round: Option<String>, cx: &mut Context<Self>) {
         let w = &mut self.watch;
+        w.tour_gen += 1;
+        let asked = w.tour_gen;
         w.tour = None;
         w.tour_loading = true;
         w.tour_error = None;
@@ -758,6 +791,9 @@ impl ChessApp {
         w.round_error = None;
         let tid = id.clone();
         self.in_background(cx, move || lw::broadcast_tour(&tid), move |t, r, cx| {
+            if t.watch.tour_gen != asked {
+                return;
+            }
             t.watch.tour_loading = false;
             match r {
                 Ok(tour) => {
@@ -807,6 +843,7 @@ impl ChessApp {
                         }
                     }
                     t.watch.round = Some(rg);
+                    t.watch.round_at = Some(Instant::now());
                 }
                 Err(e) if shown || t.watch.round.is_none() => t.watch.round_error = Some(e),
                 Err(_) => {}
@@ -829,6 +866,8 @@ impl ChessApp {
         apply_round_game(&mut g, bg);
         self.watch.game = Some(g);
         self.watch.game_from = Tab::Broadcasts;
+        self.watch.stream_error = None;
+        self.watch.retry_at = None;
         self.watch.scrolled_rows = 0;
         self.load_broadcast_pgn(cx);
         self.watch_sync(cx);
@@ -837,14 +876,17 @@ impl ChessApp {
 
     fn load_broadcast_pgn(&mut self, cx: &mut Context<Self>) {
         let Some(g) = self.watch.game.as_ref().filter(|g| g.src == Src::Broadcast) else { return };
-        if self.watch.pgn_loading {
+        let asked = (g.round_id.clone(), g.id.clone());
+        if self.watch.pgn_loading.as_ref() == Some(&asked) {
             return;
         }
-        self.watch.pgn_loading = true;
-        let (rid, gid) = (g.round_id.clone(), g.id.clone());
+        self.watch.pgn_loading = Some(asked.clone());
+        let (rid, gid) = asked;
         let (rid2, gid2) = (rid.clone(), gid.clone());
         self.in_background(cx, move || lw::broadcast_game_pgn(&rid, &gid), move |t, r, _| {
-            t.watch.pgn_loading = false;
+            if t.watch.pgn_loading.as_ref() == Some(&(rid2.clone(), gid2.clone())) {
+                t.watch.pgn_loading = None;
+            }
             let Some(g) = t.watch.game.as_mut().filter(|g| g.src == Src::Broadcast && g.id == gid2 && g.round_id == rid2) else {
                 return;
             };
@@ -1618,6 +1660,7 @@ impl ChessApp {
         let skin = crate::skins::current();
         let w = &self.watch;
         let back = button("bc-back", "All broadcasts", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
+            t.watch.tour_gen += 1;
             t.watch.tour = None;
             t.watch.tour_error = None;
             t.watch.tour_loading = false;
@@ -1677,7 +1720,7 @@ impl ChessApp {
                 );
             }
             (Some(rg), None) => {
-                let fetched = w.polled_at.unwrap_or(now);
+                let fetched = w.round_at.unwrap_or(now);
                 for (i, g) in rg.games.iter().enumerate() {
                     let size = 176.0;
                     let board = match &g.pos {
