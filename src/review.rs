@@ -15,7 +15,48 @@ pub struct ParsedGame {
     pub positions: Vec<Chess>,
     pub moves: Vec<Move>,
     pub opening: Option<String>,
+    /// Time left after each move, in milliseconds, when the record has it. As long as `moves`.
+    pub clocks: Vec<Option<u64>>,
+    /// Starting time and increment in milliseconds. None for games without a running clock.
+    pub time_control: Option<(u64, u64)>,
 }
+
+impl ParsedGame {
+    /// How long each move took, in milliseconds. A side's first move often has no
+    /// usable time (the clock isn't running yet), so it counts only when it is plausible.
+    pub fn think_times(&self) -> Vec<Option<u64>> {
+        let Some((base, inc)) = self.time_control else { return vec![None; self.moves.len()] };
+        (0..self.moves.len())
+            .map(|i| {
+                let left = self.clocks[i]?;
+                if i < 2 {
+                    return base.checked_sub(left).filter(|t| *t > 0 && *t < base / 4);
+                }
+                Some((self.clocks[i - 2]? + inc).saturating_sub(left))
+            })
+            .collect()
+    }
+}
+
+/// "600", "180+2": starting time and increment in milliseconds. None for daily games ("1/86400", "-").
+fn parse_time_control(tc: &str) -> Option<(u64, u64)> {
+    let (base, inc) = tc.split_once('+').unwrap_or((tc, "0"));
+    Some((base.trim().parse::<u64>().ok()? * 1000, inc.trim().parse::<u64>().ok()? * 1000))
+}
+
+/// "[%clk 0:09:58.3]" inside a comment, in milliseconds.
+fn clock_in(comment: &str) -> Option<u64> {
+    let t = comment.split_once("%clk")?.1;
+    let t = t.split(']').next()?.trim();
+    let mut secs = 0.0;
+    for part in t.split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    (secs >= 0.0).then(|| (secs * 1000.0).round() as u64)
+}
+
+/// Marks a clock time among the moves while a game record is read.
+const CLOCK_MARK: char = '\u{1}';
 
 fn header(pgn: &str, key: &str) -> Option<String> {
     let prefix = format!("[{key} \"");
@@ -66,10 +107,20 @@ pub fn parse_pgn(pgn: &str) -> Result<ParsedGame, String> {
     // Strip {comments} and (variations).
     let mut clean = String::with_capacity(movetext.len());
     let (mut brace, mut paren) = (0, 0);
+    let mut comment = String::new();
     for c in movetext.chars() {
         match c {
             '{' => brace += 1,
-            '}' => brace -= 1,
+            '}' => {
+                brace -= 1;
+                if brace == 0 && paren == 0 {
+                    if let Some(ms) = clock_in(&comment) {
+                        clean.push_str(&format!(" {CLOCK_MARK}{ms} "));
+                    }
+                }
+                comment.clear();
+            }
+            _ if brace > 0 => comment.push(c),
             '(' if brace == 0 => paren += 1,
             ')' if brace == 0 => paren -= 1,
             _ if brace == 0 && paren == 0 => clean.push(c),
@@ -80,7 +131,14 @@ pub fn parse_pgn(pgn: &str) -> Result<ParsedGame, String> {
     let mut pos = Chess::default();
     let mut positions = vec![pos.clone()];
     let mut moves = Vec::new();
+    let mut clocks: Vec<Option<u64>> = Vec::new();
     for tok in clean.split_whitespace() {
+        if let Some(ms) = tok.strip_prefix(CLOCK_MARK) {
+            if let Some(last) = clocks.last_mut() {
+                *last = ms.parse().ok();
+            }
+            continue;
+        }
         // Drop move numbers like "12." or "12..." glued to the move.
         let tok = tok.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
         let tok = tok.trim_end_matches(['!', '?']);
@@ -99,12 +157,14 @@ pub fn parse_pgn(pgn: &str) -> Result<ParsedGame, String> {
             .map_err(|_| format!("Illegal move '{tok}' in the game record."))?;
         pos = pos.play(m).map_err(|_| format!("Could not play '{tok}'."))?;
         moves.push(m);
+        clocks.push(None);
         positions.push(pos.clone());
     }
     if moves.is_empty() {
         return Err("This game has no moves to review.".into());
     }
-    Ok(ParsedGame { positions, moves, opening: opening_name(pgn) })
+    let time_control = header(pgn, "TimeControl").and_then(|t| parse_time_control(&t));
+    Ok(ParsedGame { positions, moves, opening: opening_name(pgn), clocks, time_control })
 }
 
 pub fn fen_of(pos: &Chess) -> String {
@@ -192,6 +252,50 @@ impl Class {
     pub fn is_error(self) -> bool {
         matches!(self, Class::Inaccuracy | Class::Mistake | Class::Miss | Class::Blunder)
     }
+
+    /// An error worth training: more than an inaccuracy.
+    pub fn is_serious(self) -> bool {
+        matches!(self, Class::Mistake | Class::Miss | Class::Blunder)
+    }
+}
+
+/// What went wrong in a mistake, for the statistics over many games.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+pub enum ErrorKind {
+    AllowedMate,
+    MissedMate,
+    AllowedFork,
+    MissedFork,
+    LostPiece,
+    MissedMaterial,
+    Opening,
+    Positional,
+}
+
+impl ErrorKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            ErrorKind::AllowedMate => "Allowed a checkmate",
+            ErrorKind::MissedMate => "Missed a checkmate",
+            ErrorKind::AllowedFork => "Walked into a fork",
+            ErrorKind::MissedFork => "Missed a fork",
+            ErrorKind::LostPiece => "Left something to be taken",
+            ErrorKind::MissedMaterial => "Missed winning material",
+            ErrorKind::Opening => "Slipped in the opening",
+            ErrorKind::Positional => "Weaker plan, nothing lost at once",
+        }
+    }
+
+    /// The Lichess puzzle theme that trains it.
+    pub fn puzzle_theme(self) -> &'static str {
+        match self {
+            ErrorKind::AllowedMate | ErrorKind::MissedMate => "mateIn2",
+            ErrorKind::AllowedFork | ErrorKind::MissedFork => "fork",
+            ErrorKind::LostPiece | ErrorKind::MissedMaterial => "hangingPiece",
+            ErrorKind::Opening => "opening",
+            ErrorKind::Positional => "middlegame",
+        }
+    }
 }
 
 /// Everything the review screen needs about one played move.
@@ -213,9 +317,20 @@ pub struct MoveReview {
     /// The engine's suggested continuation instead of the played move (SAN).
     pub best_line: Vec<Move>,
     pub comment: String,
+    /// The move itself.
+    pub mv: Move,
+    /// Another move the engine found almost as good as the best one.
+    pub second: Option<Move>,
+    /// Set for errors.
+    pub kind: Option<ErrorKind>,
+    /// How long the move took, and the time left after it, in milliseconds.
+    pub think_ms: Option<u64>,
+    pub clock_ms: Option<u64>,
 }
 
 pub struct GameReview {
+    /// Starting time and increment in milliseconds.
+    pub time_control: Option<(u64, u64)>,
     pub positions: Vec<Chess>,
     pub moves: Vec<MoveReview>,
     /// Evaluation of every position (White's view), same length as `positions`.
@@ -227,6 +342,59 @@ pub struct GameReview {
 impl GameReview {
     pub fn count(&self, color: Color, class: Class) -> usize {
         self.moves.iter().filter(|m| m.color == color && m.class == class).count()
+    }
+
+    /// Below this a move was played fast for the game's time control: 5 seconds in a 10-minute game.
+    pub fn quick_ms(&self) -> Option<u64> {
+        let (base, inc) = self.time_control?;
+        Some(((base + 40 * inc) / 120).clamp(1000, 15_000))
+    }
+
+    /// (errors with a known time, of those: played fast, of those: played with little time left).
+    /// Inaccuracies don't count.
+    pub fn time_errors(&self, color: Color) -> Option<(usize, usize, usize)> {
+        let quick = self.quick_ms()?;
+        let (base, _) = self.time_control?;
+        let short = (base / 10).min(60_000);
+        let (mut all, mut fast, mut low) = (0, 0, 0);
+        for m in self.moves.iter().filter(|m| m.color == color && m.class.is_serious()) {
+            let Some(t) = m.think_ms else { continue };
+            all += 1;
+            // Moving fast is no choice when the clock is nearly out.
+            if m.clock_ms.is_some_and(|c| c < short) {
+                low += 1;
+            } else if t < quick {
+                fast += 1;
+            }
+        }
+        Some((all, fast, low))
+    }
+
+    /// What the clock says about one side's errors, in a sentence.
+    pub fn time_note(&self, color: Color) -> Option<String> {
+        let (all, fast, low) = self.time_errors(color)?;
+        if all == 0 || (fast == 0 && low == 0) {
+            return None;
+        }
+        let of = |n: usize| match (n, all) {
+            (1, 1) => "Your one mistake".to_string(),
+            (n, a) if n == a => format!("All {a} of your mistakes"),
+            (n, a) => format!("{n} of your {a} mistakes"),
+        };
+        Some(if fast >= low {
+            format!("{} took under {}. Slow down when the position changes.", of(fast), seconds(self.quick_ms()?))
+        } else {
+            format!("{} came with little time left. Spend less time earlier in the game.", of(low))
+        })
+    }
+}
+
+/// "0.8 s", "12 s", "1:05 min".
+pub fn seconds(ms: u64) -> String {
+    match ms {
+        ..950 => format!("0.{} s", (ms + 50) / 100),
+        950..60_000 => format!("{} s", (ms + 500) / 1000),
+        _ => format!("{}:{:02} min", ms / 60_000, ms / 1000 % 60),
     }
 }
 
@@ -313,6 +481,7 @@ pub fn build_review(game: ParsedGame, analysis: &[Vec<EngineLine>]) -> GameRevie
         })
         .collect();
 
+    let think = game.think_times();
     let mut moves: Vec<MoveReview> = Vec::with_capacity(game.moves.len());
     let mut in_book = true;
     for (i, &m) in game.moves.iter().enumerate() {
@@ -405,7 +574,23 @@ pub fn build_review(game: ParsedGame, analysis: &[Vec<EngineLine>]) -> GameRevie
             eval_before_best, eval_after, reply_line.as_ref(), mover, i,
         );
 
+        let kind = class.is_error().then(|| {
+            let reply = reply_line.as_ref().map(|r| play_line(after, &r.pv, 8)).unwrap_or_default();
+            error_kind(before, after, m, &best_line, &reply, eval_before_best, eval_after, mover, i)
+        });
+        let second = lines
+            .get(1)
+            .filter(|_| second_gap < 5.0)
+            .and_then(|l| l.pv.first())
+            .and_then(|u| uci_to_move(before, u))
+            .filter(|s| *s != m);
+
         moves.push(MoveReview {
+            mv: m,
+            second,
+            kind,
+            think_ms: think[i],
+            clock_ms: game.clocks[i],
             ply: i,
             color: mover,
             san,
@@ -428,7 +613,7 @@ pub fn build_review(game: ParsedGame, analysis: &[Vec<EngineLine>]) -> GameRevie
         if v.is_empty() { 100.0 } else { v.iter().sum::<f64>() / v.len() as f64 }
     };
     let accuracy = [acc(Color::White), acc(Color::Black)];
-    GameReview { positions: game.positions, moves, evals, opening: game.opening, accuracy }
+    GameReview { time_control: game.time_control, positions: game.positions, moves, evals, opening: game.opening, accuracy }
 }
 
 // ---------------------------------------------------------------------------
@@ -685,6 +870,47 @@ fn explain_gain(before: &Chess, best: &[Move], eval_best: Eval, mover: Color, be
     }
 }
 
+/// Whether a move attacks two things worth taking at once.
+fn is_fork(before: &Chess, mv: Move) -> bool {
+    let targets = fork_targets(before, mv);
+    targets.len() >= 2 && targets.iter().filter(|(r, _)| *r == Role::King || piece_value(*r) >= 3).count() >= 2
+}
+
+/// The kind of error, by the same rules the coach text uses.
+#[allow(clippy::too_many_arguments)]
+fn error_kind(
+    before: &Chess,
+    after: &Chess,
+    m: Move,
+    best: &[Move],
+    reply: &[Move],
+    eval_best: Eval,
+    eval_after: Eval,
+    mover: Color,
+    ply: usize,
+) -> ErrorKind {
+    let drop = pawns_for(eval_best, mover) - pawns_for(eval_after, mover);
+    if mate_for(eval_after, !mover).is_some() {
+        return ErrorKind::AllowedMate;
+    }
+    if explain_loss(before, after, m, reply, mover, drop).is_some() {
+        return match reply.first() {
+            Some(&r) if is_fork(after, r) => ErrorKind::AllowedFork,
+            _ => ErrorKind::LostPiece,
+        };
+    }
+    if mate_for(eval_best, mover).is_some() {
+        return ErrorKind::MissedMate;
+    }
+    if explain_gain(before, best, eval_best, mover, "", drop).is_some() {
+        return match best.first() {
+            Some(&b) if is_fork(before, b) => ErrorKind::MissedFork,
+            _ => ErrorKind::MissedMaterial,
+        };
+    }
+    if ply < 20 { ErrorKind::Opening } else { ErrorKind::Positional }
+}
+
 /// Simple non-material reasons, for small slips in the opening.
 fn positional_hint(before: &Chess, after: &Chess, m: Move, best: Option<Move>, ply: usize, better: &str) -> Option<String> {
     let mover = before.turn();
@@ -842,6 +1068,41 @@ mod tests {
     }
 
     #[test]
+    fn reads_clocks_and_think_times() {
+        // chess.com style, with a variation whose clock must not count.
+        let pgn = "[TimeControl \"600+5\"]\n\n1. e4 {[%clk 0:09:58.5]} 1... e5 {[%clk 0:10:03]} 2. Nf3 ({[%clk 0:00:01]} 2. d4) {[%eval 0.2] [%clk 0:09:33.5]} 2... Nc6 {no clock} *";
+        let g = parse_pgn(pgn).unwrap();
+        assert_eq!(g.clocks, vec![Some(598_500), Some(603_000), Some(573_500), None]);
+        assert_eq!(g.time_control, Some((600_000, 5_000)));
+        assert_eq!(g.think_times(), vec![Some(1_500), None, Some(30_000), None]);
+        assert_eq!(parse_time_control("1/86400"), None);
+        assert_eq!(parse_time_control("-"), None);
+        assert_eq!((seconds(300), seconds(1200), seconds(65_000)), ("0.3 s".into(), "1 s".into(), "1:05 min".into()));
+    }
+
+    #[test]
+    fn quick_mistakes_are_noticed() {
+        // The blunder 3...Nf6 took one second of a five-minute game.
+        let pgn = "[TimeControl \"300\"]\n\n1. e4 {[%clk 0:05:00]} e5 {[%clk 0:05:00]} 2. Qh5 {[%clk 0:04:58]} Nc6 {[%clk 0:04:50]} 3. Bc4 {[%clk 0:04:55]} Nf6 {[%clk 0:04:49]} 4. Qxf7# {[%clk 0:04:50]} 1-0";
+        let g = parse_pgn(pgn).unwrap();
+        let mut analysis: Vec<Vec<EngineLine>> = g
+            .moves
+            .iter()
+            .map(|m| vec![line(Eval::Cp(0), &[UciMove::from_move(*m, shakmaty::CastlingMode::Standard).to_string().as_str()])])
+            .collect();
+        analysis.push(vec![]);
+        analysis[5] = vec![line(Eval::Cp(0), &["g7g6"]), line(Eval::Cp(10), &["d8e7"])];
+        analysis[6] = vec![line(Eval::Mate(1), &["h5f7"])];
+        let r = build_review(g, &analysis);
+        assert_eq!(r.moves[5].kind, Some(ErrorKind::AllowedMate));
+        assert_eq!(r.moves[5].think_ms, Some(1000));
+        assert_eq!(r.moves[5].second.map(|m| m.to()), Some(Square::E7));
+        assert_eq!(r.time_errors(Color::Black), Some((1, 1, 0)));
+        assert!(r.time_note(Color::Black).unwrap().starts_with("Your one mistake took under"));
+        assert_eq!(r.time_note(Color::White), None);
+    }
+
+    #[test]
     fn grades_blunder_and_mate() {
         let g = parse_pgn(PGN).unwrap();
         // Per position: best line from engine (White's view).
@@ -885,7 +1146,9 @@ mod tests {
         ];
         let r = build_review(g, &analysis);
         assert_eq!(r.moves[3].class, Class::Blunder);
+        assert_eq!(r.moves[3].kind, Some(ErrorKind::LostPiece));
         assert_eq!(r.moves[4].class, Class::Miss);
+        assert_eq!(r.moves[4].kind, Some(ErrorKind::MissedMaterial));
         assert!(r.moves[4].comment.contains("Nxh4"), "{}", r.moves[4].comment);
         // Why Qh4 was bad: the queen walked onto an unguarded square.
         let c = &r.moves[3].comment;
@@ -916,6 +1179,7 @@ mod tests {
         let r = build_review(g, &analysis);
         let m = &r.moves[7];
         assert!(m.class.is_error(), "{:?}", m.class);
+        assert_eq!(m.kind, Some(ErrorKind::AllowedFork));
         assert!(
             m.comment.contains("d4") && m.comment.contains("bishop on c5") && m.comment.contains("knight on e5"),
             "{}",

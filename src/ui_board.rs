@@ -124,6 +124,10 @@ pub(super) enum BoardKind {
     Analysis,
     /// Learn drills: lessons against Stockfish, or squares clicked in a drill.
     Learn,
+    /// Training: your own mistakes and your openings.
+    Training,
+    /// Games against Stockfish on this Mac.
+    Offline,
 }
 
 /// How pieces are moved, from the Appearance settings.
@@ -297,6 +301,8 @@ impl ChessApp {
             BoardKind::Puzzle => self.puzzle_board_source(),
             BoardKind::Analysis => self.explore_board_source(),
             BoardKind::Learn => self.learn_board_source(),
+            BoardKind::Training => self.training_board_source(),
+            BoardKind::Offline => self.offline_board_source(),
         }
     }
 
@@ -336,6 +342,12 @@ impl ChessApp {
         }
         if kind == BoardKind::Learn {
             return self.learn_flipped();
+        }
+        if kind == BoardKind::Training {
+            return self.training_flipped();
+        }
+        if kind == BoardKind::Offline {
+            return self.offline_flipped();
         }
         self.board_source(kind).is_some_and(|(_, me)| me == Color::Black)
     }
@@ -463,6 +475,8 @@ impl ChessApp {
             BoardKind::Puzzle => self.puzzle_move(m, cx),
             BoardKind::Analysis => self.explore_move(m, cx),
             BoardKind::Learn => self.learn_move(m, cx),
+            BoardKind::Training => self.training_move(m, cx),
+            BoardKind::Offline => self.offline_move(m, cx),
         }
     }
 

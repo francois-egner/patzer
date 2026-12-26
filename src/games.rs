@@ -8,6 +8,8 @@ pub enum Source {
     #[default]
     ChessCom,
     Lichess,
+    /// Played against Stockfish on this Mac.
+    Local,
 }
 
 impl Source {
@@ -15,6 +17,7 @@ impl Source {
         match self {
             Source::ChessCom => "chess.com",
             Source::Lichess => "Lichess",
+            Source::Local => "this Mac",
         }
     }
 }

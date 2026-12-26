@@ -26,6 +26,8 @@ pub(super) enum Icon {
     Community,
     Events,
     Learn,
+    Training,
+    Offline,
 }
 
 fn icon_body(i: Icon) -> &'static str {
@@ -40,6 +42,8 @@ fn icon_body(i: Icon) -> &'static str {
         Icon::Community => r#"<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" stroke-linecap="round"/><circle cx="16.5" cy="8.5" r="2.5"/><path d="M15.5 13.6c2.6-.4 4.5 1.2 5 4.4" stroke-linecap="round"/>"#,
         Icon::Events => r#"<path d="M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0zM7.5 6H4.5a3 3 0 0 0 3 3.5M16.5 6h3a3 3 0 0 1-3 3.5M12 13v3.5M8.5 20h7M9.5 20l.8-3.5h3.4l.8 3.5" stroke-linejoin="round" stroke-linecap="round"/>"#,
         Icon::Learn => r#"<path d="M2.5 9.5 12 5l9.5 4.5L12 14z" stroke-linejoin="round"/><path d="M6.5 11.5v4.5c1.5 1.5 3.4 2.2 5.5 2.2s4-.7 5.5-2.2v-4.5M21.5 9.5v5" stroke-linecap="round" stroke-linejoin="round"/>"#,
+        Icon::Training => r#"<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" stroke-linecap="round"/>"#,
+        Icon::Offline => r#"<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5" stroke-linecap="round"/>"#,
         Icon::Appearance => r#"<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-1 1.2-2-.7-1.3.2-2.7 1.7-2.7h2.1a3.5 3.5 0 0 0 3.5-3.5C20.5 7.2 16.7 3.5 12 3.5z"/><circle cx="8" cy="11" r="1.2" fill="currentColor"/><circle cx="11.5" cy="7.5" r="1.2" fill="currentColor"/><circle cx="16" cy="9" r="1.2" fill="currentColor"/>"#,
     }
 }
@@ -57,12 +61,14 @@ pub(super) fn icon(i: Icon, color: u32, size: f32) -> gpui::Img {
         Icon::Community => "community",
         Icon::Events => "events",
         Icon::Learn => "learn",
+        Icon::Training => "training",
+        Icon::Offline => "offline",
     };
     if let Some(art) = crate::art::ui(&format!("icon-{name}"), size) {
         return img(art).size(u(size)).when(color == th().faint, |d| d.opacity(0.4));
     }
-    // The pixel theme has no Learn sprite: it uses the drawn icon.
-    if crate::pixel_ui::active() && i != Icon::Learn {
+    // Icons without a sprite use the drawn one in the pixel theme too.
+    if crate::pixel_ui::active() && crate::pixel_ui::has_icon(i as usize) {
         // Coloured sprites: a disabled entry is shown faded instead of greyed.
         let faded = color == th().faint;
         return img(crate::pixel_ui::icon(i as usize, size)).size(u(size)).when(faded, |d| d.opacity(0.4));
@@ -263,6 +269,8 @@ impl ChessApp {
     /// Screens that show a big board, where the board-and-pieces picker is offered.
     pub(super) fn has_board(&self) -> bool {
         matches!(self.screen, Screen::Review | Screen::Play | Screen::Analysis | Screen::Puzzles | Screen::Watch)
+            || (matches!(self.screen, Screen::Offline) && self.offline_has_board())
+            || (matches!(self.screen, Screen::Training) && self.training_has_board())
             || (matches!(self.screen, Screen::Learn) && self.learn_has_board())
     }
 
@@ -493,6 +501,8 @@ impl ChessApp {
             Screen::Community => Some(Icon::Community),
             Screen::Events => Some(Icon::Events),
             Screen::Learn => Some(Icon::Learn),
+            Screen::Training => Some(Icon::Training),
+            Screen::Offline => Some(Icon::Offline),
             Screen::Login => None,
         };
         let count = self.games.len();
@@ -503,6 +513,7 @@ impl ChessApp {
             div()
                 .id(SharedString::from(format!("nav-{label}")))
                 .flex()
+                .flex_shrink_0()
                 .items_center()
                 .gap(u(11.))
                 .h(u(36.))
@@ -542,11 +553,14 @@ impl ChessApp {
                     Icon::Community => t.open_social(cx),
                     Icon::Events => t.open_events(cx),
                     Icon::Learn => t.open_learn(cx),
+                    Icon::Training => t.open_training(cx),
+                    Icon::Offline => t.open_offline(cx),
                 }
                 cx.notify();
             })
         };
         let free = !in_game;
+        let due = self.training_due();
         let light = self.cfg.look.light_theme;
         let theme_btn = |label: &'static str, want_light: bool| {
             seg_button(SharedString::from(format!("theme-{label}")), label, light == want_light).on_click(cx.listener(
@@ -571,6 +585,9 @@ impl ChessApp {
             .child(div().h(px(TITLEBAR_H)).flex_shrink_0().on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move()))
             .child(
                 div()
+                    .id("nav")
+                    .min_h_0()
+                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
                     .gap(u(2.))
@@ -579,6 +596,8 @@ impl ChessApp {
                     .child(nav(Icon::Games, "Games", (count > 0).then(|| count.to_string()), free).on_click(go(Icon::Games)))
                     .child(nav(Icon::Review, "Review", None, free).on_click(go(Icon::Review)))
                     .child(nav(Icon::Play, "Play", in_game.then(|| "Live".to_string()), true).on_click(go(Icon::Play)))
+                    .child(nav(Icon::Offline, "Play offline", None, free).on_click(go(Icon::Offline)))
+                    .child(nav(Icon::Training, "Training", (due > 0).then(|| due.to_string()), free).on_click(go(Icon::Training)))
                     .child(nav(Icon::Puzzles, "Puzzles", None, free).on_click(go(Icon::Puzzles)))
                     .child(nav(Icon::Learn, "Learn", None, free).on_click(go(Icon::Learn)))
                     .child(nav(Icon::Analysis, "Analysis", None, free).on_click(go(Icon::Analysis)))
@@ -780,6 +799,7 @@ impl ChessApp {
             ))
             .children(self.error.clone().map(|e| div().text_size(u(13.)).text_color(rgb(th().loss)).child(e)))
             .children(self.signin_upgrade_banner(cx))
+            .children(self.due_card(cx))
             .child(div().flex().gap(u(16.)).child(last_card).child(daily))
             .child(tiles)
             .children((!recent.is_empty()).then(|| {

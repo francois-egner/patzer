@@ -22,6 +22,16 @@ mod learn_view;
 mod accounts_view;
 #[path = "ui_result.rs"]
 mod result_view;
+#[path = "ui_desk.rs"]
+mod desk;
+#[path = "ui_training.rs"]
+mod training_view;
+#[path = "ui_openings.rs"]
+mod openings_view;
+#[path = "ui_insights.rs"]
+mod insights_view;
+#[path = "ui_offline.rs"]
+mod offline_view;
 
 use board_view::{BoardKind, BoardSpec, BoardUi};
 
@@ -370,9 +380,17 @@ enum Screen {
     Events,
     /// Lessons and drills: coordinates, board vision, mates, endgames, tactics.
     Learn,
+    /// Your own mistakes, your openings, and statistics over your games.
+    Training,
+    /// Games against Stockfish on this Mac.
+    Offline,
 }
 
 struct ReviewState {
+    /// Where the game left your saved openings: the sentence, and the move to look at.
+    openings: Option<(String, usize)>,
+    /// Mistakes this review added to the training.
+    added: usize,
     game: Game,
     /// The player whose games were listed: shown at the bottom of the board.
     user: String,
@@ -424,6 +442,12 @@ pub struct ChessApp {
     social: social_view::SocialUi,
     events: events_view::EventsUi,
     learn: learn_view::LearnUi,
+    desk: desk::Desk,
+    batch: Option<desk::Batch>,
+    training: training_view::TrainingUi,
+    openings: openings_view::OpeningsUi,
+    insights: insights_view::InsightsUi,
+    offline: offline_view::OfflineUi,
     /// What the Lichess sign-in allows (None until checked or when signed out).
     scopes: Option<Vec<String>>,
 }
@@ -492,6 +516,12 @@ impl ChessApp {
             social: social_view::SocialUi::new(),
             events: events_view::EventsUi::new(),
             learn: learn_view::LearnUi::new(),
+            desk: desk::Desk::default(),
+            batch: None,
+            training: training_view::TrainingUi::new(),
+            openings: openings_view::OpeningsUi::new(),
+            insights: insights_view::InsightsUi::new(),
+            offline: offline_view::OfflineUi::new(),
             scopes: None,
         };
         app.check_scopes(cx);
@@ -620,7 +650,11 @@ impl ChessApp {
 
     fn show_review(&mut self, game: Game, user: String, review: GameReview, cx: &mut Context<Self>) {
         let flipped = !game.user_is_white(&user);
+        let added = self.learn_from(&game, &user, &review);
+        let openings = self.openings_note(&game, &user, &review);
         self.review = Some(ReviewState {
+            openings,
+            added,
             game,
             user,
             review,
@@ -733,6 +767,8 @@ impl ChessApp {
             }
             Screen::Analysis => self.explore_key(ks, cx),
             Screen::Learn => self.learn_key(ks, cx),
+            Screen::Training => self.training_key(ks, cx),
+            Screen::Offline => self.offline_key(ks, cx),
             Screen::Watch => self.watch_key(ks, cx),
             Screen::Community => self.social_key(ks, cx),
             Screen::Events => self.events_key(ks, cx),
@@ -1055,7 +1091,7 @@ impl ChessApp {
                 .child(avatar(&p.username, white))
                 .child(div().text_size(u(15.)).font_weight(FontWeight::SEMIBOLD).child(p.username.clone()))
                 .children((p.rating > 0).then(|| div().text_size(u(13.)).text_color(rgb(th().muted)).child(p.rating.to_string())))
-                .children(is_user.then(|| {
+                .children((is_user && p.username != crate::offline::ME).then(|| {
                     div()
                         .px(u(7.))
                         .h(u(18.))
@@ -1106,6 +1142,7 @@ impl ChessApp {
                     .child(nav("next", "›").on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.step(1, cx))))
                     .child(nav("last", "»").on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.goto(usize::MAX, cx))))
                     .child(div().flex_1())
+                    .child(button("play-on", "Play on from here", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.play_on_from_review(cx))))
                     .child(button("flip", "Flip board", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.flip(cx)))),
             );
 
@@ -1245,6 +1282,7 @@ impl ChessApp {
                         .child(opening),
                 )
                 .child(self.render_summary())
+                .children(self.review_notes(cx))
                 .child(
                     div()
                         .flex()
@@ -1308,6 +1346,8 @@ impl ChessApp {
                     )
                     .child(div().text_size(u(13.)).text_color(rgb(th().muted)).child(if in_line {
                         format!("instead of {move_no} {}", m.san)
+                    } else if let Some(t) = m.think_ms {
+                        format!("{move_no} {} · took {}", m.san, review::seconds(t))
                     } else {
                         format!("{move_no} {}", m.san)
                     })),
@@ -1548,6 +1588,7 @@ impl ChessApp {
             .flex_col()
             .gap(u(4.))
             .child(graph)
+            .children(self.render_time_strip(cx))
             .child(
                 div()
                     .flex()
@@ -1730,6 +1771,8 @@ impl Render for ChessApp {
             Screen::Community => self.render_social(sq, cx),
             Screen::Events => self.render_events(sq, cx),
             Screen::Learn => self.render_learn(sq, cx),
+            Screen::Training => self.render_training(sq, cx),
+            Screen::Offline => self.render_offline(sq, cx),
         };
         let sidebar = self.render_sidebar(cx);
         div()

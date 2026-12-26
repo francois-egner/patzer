@@ -203,6 +203,32 @@ pub fn migrate_sign_in(cfg: &mut Config) {
     }
 }
 
+/// Reads one of the app's own files ("mistakes.json"). A damaged file is kept aside, not overwritten.
+pub fn load_json<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
+    let path = data_dir().join(name);
+    let Ok(s) = std::fs::read_to_string(&path) else { return T::default() };
+    serde_json::from_str(&s).unwrap_or_else(|_| {
+        let _ = std::fs::rename(&path, path.with_extension("damaged.json"));
+        T::default()
+    })
+}
+
+/// Writes one of the app's own files, in one step so a crash can't leave half of it.
+pub fn save_json<T: Serialize>(name: &str, value: &T) {
+    let path = data_dir().join(name);
+    let tmp = path.with_extension("tmp");
+    if let Ok(s) = serde_json::to_string(value) {
+        if std::fs::write(&tmp, s).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+}
+
+/// Seconds since 1970.
+pub fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
 #[derive(Serialize, Deserialize)]
 struct CachedAnalysis {
     version: u32,

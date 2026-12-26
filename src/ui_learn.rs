@@ -999,7 +999,7 @@ impl ChessApp {
     }
 
     /// Board, with the prompt above it, and the side panel: the layout of every drill.
-    fn drill_layout(&self, prompt: gpui::Div, board: gpui::Div, panel: gpui::Div) -> gpui::Div {
+    pub(super) fn drill_layout(&self, prompt: gpui::Div, board: gpui::Div, panel: gpui::Div) -> gpui::Div {
         let side = card()
             .w(u(380.))
             .flex_shrink_0()

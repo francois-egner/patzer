@@ -22,6 +22,8 @@ Drag `dist/Chess Review.app` into `/Applications` to keep it.
    - `B` plays out the engine's better line, `Esc` returns
    - `F` flips the board
    - Click the evaluation graph or any move in the list to jump there
+   - The bars under the graph show how long each move took: yours up, your opponent's down. The summary says how many of your mistakes you played fast or with little time left. Needs a game with clock times.
+   - **Play on from here** continues the position against Stockfish
 
 ## Move grades
 
@@ -90,6 +92,18 @@ The panel has three tabs:
 
 Storm, Streak and Racer can't be sent through the Lichess API.
 
+## Training
+
+Training (sidebar) works on your own games. Your connected Lichess accounts count as you. For chess.com, look up your name under **Games** and press **This is me**. Home shows what is waiting today.
+
+- **My mistakes:** reviewing a game of yours saves its worst mistakes (up to 5) as exercises. Find a better move; other moves that are as good count too. Each one comes back after 1, 3, 7 and 21 days. A miss, a hint (`H`) or showing the answer brings it back the next day.
+- **Openings:** save lines from the analysis board (**Save this line to your openings**) or paste a PGN, where every variation becomes a line. The app plays the other side. Reviews then say where the game left your lines.
+- **Insights:** accuracy per game and per phase, the kinds of mistakes you make, and results per opening. **Review my last 20 games** fills it in the background, about half a minute per game. It pauses while you play on Lichess.
+
+## Play offline
+
+Play Stockfish on this Mac: no account, no internet, no clock. Eight strengths, from half-random moves to full strength. Take moves back, start from any position, and review the game afterwards. An unfinished game is kept when you close the app.
+
 ## Learn
 
 Learn (sidebar, or the tile on Home) has short lessons and drills, in the order most coaches recommend:
@@ -147,7 +161,7 @@ Eight boards and piece sets: Night Hall, Walnut Club, Pixel Arcade, Handheld, Du
 
 ## Data
 
-Saved in `~/Library/Application Support/ChessAnalyzer/` (account names, play settings, cached analyses). Delete that folder to reset. The Lichess sign-ins are in the Keychain under `local.chessreview.app.lichess`.
+Saved in `~/Library/Application Support/ChessAnalyzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `openings.json`, `insights.json` and `offline.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain under `local.chessreview.app.lichess`.
 
 Set `CHESS_REVIEW_DATA_DIR=/some/folder` to use another data folder (for testing). In that mode the Lichess key is stored as a file in that folder instead of the Keychain.
 
@@ -163,7 +177,7 @@ cargo run
 
 ## Builds on GitHub
 
-Changes reach the `publish` branch by pull request. GitHub Actions tests each one and, after the merge, builds `Chess-Review-macos-arm64.zip` (download it from the run under **Actions**). That build is not notarized: on another Mac, right-click the app and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
+`publish` is the main branch. GitHub Actions tests every push and pull request to it, and each push also builds `Chess-Review-macos-arm64.zip` (download it from the run under **Actions**). That build is not notarized: on another Mac, right-click the app and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
 
 ## Publish
 

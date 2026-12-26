@@ -12,10 +12,11 @@ pub(super) struct Lookup {
     error: Option<String>,
 }
 
-fn fetch_games(source: Source, user: &str, token: Option<&str>) -> Result<Vec<Game>, String> {
+pub(super) fn fetch_games(source: Source, user: &str, token: Option<&str>) -> Result<Vec<Game>, String> {
     match source {
         Source::ChessCom => chesscom::fetch_recent_games(user, MAX_GAMES),
         Source::Lichess => lichess::fetch_recent_games(user, MAX_GAMES, token),
+        Source::Local => Ok(Vec::new()),
     }
 }
 
@@ -229,7 +230,7 @@ impl ChessApp {
     pub(super) fn last_lookup(cfg: &storage::Config) -> String {
         match cfg.tab {
             Source::ChessCom => cfg.username.clone(),
-            Source::Lichess => cfg.prefs.get("review.lichess").cloned().unwrap_or_default(),
+            _ => cfg.prefs.get("review.lichess").cloned().unwrap_or_default(),
         }
     }
 
@@ -250,7 +251,7 @@ impl ChessApp {
         }
         match self.cfg.tab {
             Source::ChessCom => self.cfg.username = user.clone(),
-            Source::Lichess => {
+            _ => {
                 self.cfg.prefs.insert("review.lichess".into(), user.clone());
             }
         }
@@ -276,6 +277,14 @@ impl ChessApp {
                 }
             }
         });
+        cx.notify();
+    }
+
+    /// Marks the shown chess.com player as you, so their mistakes and statistics are collected.
+    fn toggle_chesscom_me(&mut self, cx: &mut Context<Self>) {
+        let Some(user) = self.lookup.as_ref().map(|l| l.user.clone()) else { return };
+        let on = self.is_me(Source::ChessCom, &user);
+        self.set_pref("me.chesscom", if on { String::new() } else { user });
         cx.notify();
     }
 
@@ -646,6 +655,12 @@ impl ChessApp {
                                 .child(div().text_color(rgb(th().muted)).text_size(u(14.)).child(sub)),
                         )
                         .child(div().flex_1())
+                        .children((source == Source::ChessCom && !user.is_empty()).then(|| {
+                            let on = self.is_me(source, &user);
+                            chip("this-is-me", if on { "This is me ✓" } else { "This is me" }, on).h(u(34.)).on_click(cx.listener(
+                                |t, _: &ClickEvent, _, cx| t.toggle_chesscom_me(cx),
+                            ))
+                        }))
                         .children((!user.is_empty()).then(|| {
                             button("refresh", "Refresh", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
                                 match t.lookup.as_ref().map(|l| (l.source, l.user.clone())) {

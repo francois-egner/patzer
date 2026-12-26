@@ -47,6 +47,8 @@ pub struct LiveGame {
     pub positions: Vec<Chess>,
     pub moves: Vec<Move>,
     pub sans: Vec<String>,
+    /// Time left after each move, for the review. None when a move arrived together with another.
+    clocks: Vec<Option<u64>>,
     pub wtime_ms: u64,
     pub btime_ms: u64,
     /// When the clock times above were received.
@@ -100,6 +102,7 @@ impl LiveGame {
             positions: vec![start.clone()],
             moves: Vec::new(),
             sans: Vec::new(),
+            clocks: Vec::new(),
             wtime_ms: 0,
             btime_ms: 0,
             clock_at: Instant::now(),
@@ -134,6 +137,13 @@ impl LiveGame {
             pos.play_unchecked(m);
             moves.push(m);
             positions.push(pos.clone());
+        }
+        // A takeback shortens the list; a newly arrived move belongs to the side that just moved.
+        let known = moves.iter().zip(&self.moves).take_while(|(a, b)| a == b).count();
+        self.clocks.truncate(known);
+        self.clocks.resize(moves.len(), None);
+        if let Some(last) = self.clocks.last_mut().filter(|c| c.is_none() && self.clock.is_some()) {
+            *last = Some(if pos.turn() == Color::White { st.btime_ms } else { st.wtime_ms });
         }
         self.positions = positions;
         self.moves = moves;
@@ -335,13 +345,21 @@ impl LiveGame {
                 movetext.push_str(&format!("{}. ", i / 2 + 1));
             }
             movetext.push_str(san);
+            if let Some(Some(ms)) = self.clocks.get(i) {
+                let s = ms / 1000;
+                movetext.push_str(&format!(" {{ [%clk {}:{:02}:{:02}.{}] }}", s / 3600, s / 60 % 60, s % 60, ms % 1000 / 100));
+            }
             movetext.push(' ');
         }
         let pgn = format!(
-            "[Event \"Lichess game\"]\n[Site \"https://lichess.org/{}\"]\n[White \"{}\"]\n[Black \"{}\"]\n[Result \"{result}\"]\n{}\n{movetext}{result}\n",
+            "[Event \"Lichess game\"]\n[Site \"https://lichess.org/{}\"]\n[White \"{}\"]\n[Black \"{}\"]\n[Result \"{result}\"]\n{}{}\n{movetext}{result}\n",
             self.id,
             self.white.name,
             self.black.name,
+            match self.clock {
+                Some((base, inc)) => format!("[TimeControl \"{}+{}\"]\n", base / 1000, inc / 1000),
+                None => String::new(),
+            },
             match &self.initial_fen {
                 Some(f) => format!(
                     "[Variant \"{}\"]\n[SetUp \"1\"]\n[FEN \"{f}\"]\n",
