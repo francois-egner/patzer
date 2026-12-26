@@ -14,7 +14,7 @@ Drag `dist/Chess Review.app` into `/Applications` to keep it.
 
 ## Use it
 
-1. **Sign in to Lichess** to see your own games under **Games**. To review anyone else, pick Lichess or chess.com there, type a username and press Enter. That needs no sign-in: both sites have public game APIs.
+1. **Sign in to Lichess** to see your own games under **Games**. To review anyone else, pick Lichess or chess.com there, type a username and press Enter. chess.com needs no sign-in; Lichess only sends games to signed-in apps.
 2. Click a game. Stockfish analyses every position (one engine per CPU core, about 30 seconds for a 50-move game; results are cached).
 3. Review:
    - `←` / `→` step through moves, `↑` / `↓` jump to start / end

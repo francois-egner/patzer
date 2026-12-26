@@ -330,6 +330,10 @@ pub fn fetch_recent_games(
         req = bearer(req, t);
     }
     let resp = req.call().map_err(|e| match e {
+        // Signed out, Lichess answers 404 for every name.
+        ureq::Error::Status(404, _) if token.is_none() => {
+            "Lichess only sends games to signed-in apps. Sign in to Lichess, then try again.".to_string()
+        }
         ureq::Error::Status(404, _) => "No Lichess player with that username.".to_string(),
         other => error_text(other),
     })?;
