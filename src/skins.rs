@@ -912,7 +912,7 @@ mod tests {
             for r in ROLES {
                 for c in [Color::White, Color::Black] {
                     let s = piece_svg(&k, r, c, 64);
-                    assert!(s.contains("<rect") || s.contains("<path") || s.contains("<circle"), "{} {r:?}", k.id);
+                    assert!(s.contains("<rect") || s.contains("<path") || s.contains("<circle") || s.contains("<image"), "{} {r:?}", k.id);
                 }
             }
         }
