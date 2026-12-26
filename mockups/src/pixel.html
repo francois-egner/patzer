@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chess Review: pixel pieces</title>
+<style>
+  :root {
+    --bg: #0f1a2c; --surface: #17243a; --raised: #21314f; --line: #2b3c5c;
+    --text: #f3eee2; --muted: #93a0b8; --brass: #e6b450;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 "Avenir Next", -apple-system, sans-serif;
+  }
+  main { max-width: 1340px; margin: 0 auto; padding: 40px 28px 60px; }
+  h1 {
+    font: 700 34px/1.15 "Iowan Old Style", Georgia, serif; margin: 0 0 8px;
+  }
+  .lead { color: var(--muted); max-width: 70ch; margin: 0 0 30px; }
+  .grid { display: flex; flex-direction: column; gap: 22px; }
+  .card { display: grid !important; grid-template-columns: 456px 1fr; gap: 28px !important; align-items: start; }
+  .card .board { width: 456px; height: 456px; margin: 0; }
+  .info { display: flex; flex-direction: column; gap: 12px; }
+  .big { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 14px; border-radius: 10px; margin-top: 6px; }
+  .big svg { width: 100%; aspect-ratio: 1; image-rendering: pixelated; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .card h2 { font: 700 22px/1.2 "Iowan Old Style", Georgia, serif; margin: 0; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .tag { color: var(--brass); font-size: 13px; font-weight: 600; }
+  .board { width: 384px; height: 384px; display: block; margin: 0 auto;
+           border-radius: 8px; box-shadow: 0 14px 40px rgba(0,0,0,.5); touch-action: none; }
+  .board.pixel { border-radius: 0; image-rendering: pixelated; }
+  .strip { display: grid; grid-template-columns: repeat(6, 48px); justify-content: center; gap: 4px 10px;
+           padding: 8px; border-radius: 10px; }
+  .strip svg { width: 48px; height: 48px; }
+  .piece { cursor: grab; }
+  .piece.dragging { cursor: grabbing; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 30px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pixel pieces</h1>
+  <p class="lead">The 12 pieces cut from your generated sheet: 32 × 32 pixels each, snapped to exact colours.
+    The same sprites are used by all three pixel sets, each in its own colours. Drag or click pieces on any board.</p>
+  <div class="grid" id="grid"></div>
+  <footer>All pieces are drawn for this app. Mockup only: nothing here changes the app yet.</footer>
+</main>
+
+<!--SHARED-->
+<script>
+const FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R';
+const grid = document.getElementById('grid');
+for (const skin of SKINS.filter(s => s.pixel)) {
+  const card = document.createElement('section');
+  card.className = 'card';
+  const board = makeBoard(skin, {
+    pos: parseFen(FEN), last: ['g8', 'f6'], sel: 'f3',
+    targets: { d4: false, e5: true, g5: false, h4: false, g1: false },
+    onMove(from, to, st) { st.pos[to] = st.pos[from]; delete st.pos[from]; st.last = [from, to]; },
+  });
+  card.appendChild(board);
+  const info = document.createElement('div');
+  info.className = 'info';
+  info.innerHTML = `<div class="tag">${skin.tag}</div><h2>${skin.name}</h2><p>${skin.desc}</p>`;
+  const big = document.createElement('div');
+  big.className = 'big';
+  big.style.background = { pixel: '#e6d6aa', handheld: '#c5d69a', dungeon: '#8f877a' }[skin.id];
+  for (const ch of 'KQRBNPkqrbnp') {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 100 100');
+    s.innerHTML = pieceSvg(skin, ch);
+    big.appendChild(s);
+  }
+  info.appendChild(big);
+  card.appendChild(info);
+  grid.appendChild(card);
+}
+</script>
+</body>
+</html>

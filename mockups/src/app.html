@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chess Review: app redesign</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Pixelify+Sans:wght@400;500&family=Fraunces:ital,wght@0,500;1,500&display=swap">
+<style>
+  .looks { display: flex; gap: 8px; max-width: 1360px; width: 100%; align-items: center; }
+  .looks span { color: #c9ced8; font-size: 13px; margin-right: 4px; }
+  .looks button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 8px; color: #c9ced8; font-size: 13px; border: 1px solid #454b57; }
+  .looks button.on { background: #fff; color: #161a22; border-color: #fff; }
+  .look-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 8px; }
+  .look-card { padding: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 8px; }
+  .look-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .look-card .sw { height: 64px; display: flex; border: 1px solid rgba(0,0,0,.2); }
+  .look-card .sw i { flex: 1; }
+  .look-card p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  /* ----- Theme tokens ----- */
+  .window[data-theme="dark"] {
+    --canvas: #13161d; --side: #0f1218; --panel: #1a1e27; --raised: #232835; --line: #2a3040;
+    --text: #eef0f4; --muted: #8a93a6; --faint: #5d6678; --accent: #e3b34f; --accent-ink: #1d1505;
+    --accent-soft: rgba(227,179,79,.14); --shadow: 0 18px 50px rgba(0,0,0,.45);
+    --win: #5cc27a; --loss: #ef6b5f; --draw: #8a93a6;
+  }
+  .window[data-theme="light"] {
+    --canvas: #f3f4f6; --side: #e8eaef; --panel: #ffffff; --raised: #f0f2f5; --line: #e0e3e9;
+    --text: #161a22; --muted: #5f6878; --faint: #9aa2b1; --accent: #a8771b; --accent-ink: #ffffff;
+    --accent-soft: rgba(168,119,27,.12); --shadow: 0 14px 40px rgba(30,40,60,.16);
+    --win: #2f9a52; --loss: #d6453a; --draw: #6c7486;
+  }
+
+  /* ----- Window themes (data-look). Classic = the tokens above. ----- */
+  .window[data-look="pixel"][data-theme="dark"] {
+    --canvas: #1d1430; --side: #140d22; --panel: #2c1f45; --raised: #3a2a5a; --line: #0b0612;
+    --text: #f4e7c6; --muted: #a48fcf; --faint: #6f5a96; --accent: #e8a33c; --accent-ink: #1d1430;
+    --accent-soft: rgba(232,163,60,.2); --win: #6fd08c; --loss: #ef5b5b; --draw: #a48fcf; --px-drop: #0b0612;
+  }
+  .window[data-look="pixel"][data-theme="light"] {
+    --canvas: #efe3bf; --side: #e6d6aa; --panel: #fbf3dc; --raised: #e6d6aa; --line: #2b1d3a;
+    --text: #2b1d3a; --muted: #6b5888; --faint: #9d8ab8; --accent: #c0661f; --accent-ink: #fff8e6;
+    --accent-soft: rgba(192,102,31,.16); --win: #2f8a4a; --loss: #c8372d; --draw: #6b5888; --px-drop: #8f7bab;
+  }
+  .window[data-look="analog"][data-theme="light"] {
+    --canvas: #f4ecdc; --side: #ebdfc6; --panel: #fbf6ea; --raised: #efe4cc; --line: #d8c7a4;
+    --text: #2a2118; --muted: #7a6a52; --faint: #a8977a; --accent: #6b4426; --accent-ink: #fbf6ea;
+    --accent-soft: rgba(107,68,38,.1); --win: #3d6b35; --loss: #a8321f; --draw: #7a6a52; --pencil: #a8321f;
+  }
+  .window[data-look="analog"][data-theme="dark"] {
+    --canvas: #1f1812; --side: #191410; --panel: #2a2119; --raised: #352a20; --line: #45382a;
+    --text: #efe3cc; --muted: #b09d80; --faint: #7d6c55; --accent: #d29a5a; --accent-ink: #1f1812;
+    --accent-soft: rgba(210,154,90,.14); --win: #8fbf74; --loss: #e07a5f; --draw: #b09d80; --pencil: #e07a5f;
+  }
+  .window[data-look="swiss"][data-theme="light"] {
+    --canvas: #ffffff; --side: #f5f5f5; --panel: #ffffff; --raised: #f2f2f2; --line: #e5e5e5;
+    --text: #111111; --muted: #6e6e6e; --faint: #a6a6a6; --accent: #e63322; --accent-ink: #ffffff;
+    --accent-soft: rgba(230,51,34,.08); --win: #1f8a4c; --loss: #e63322; --draw: #6e6e6e;
+  }
+  .window[data-look="swiss"][data-theme="dark"] {
+    --canvas: #0e0e0e; --side: #0a0a0a; --panel: #151515; --raised: #1e1e1e; --line: #2a2a2a;
+    --text: #f2f2f2; --muted: #8c8c8c; --faint: #5a5a5a; --accent: #ff4433; --accent-ink: #ffffff;
+    --accent-soft: rgba(255,68,51,.12); --win: #3fbf73; --loss: #ff4433; --draw: #8c8c8c;
+  }
+
+  /* Pixel arcade: square everything, notched 3px frames with a hard drop, pixel fonts. */
+  .window[data-look="pixel"], .window[data-look="pixel"] * { border-radius: 0 !important; }
+  .window[data-look="pixel"] { font-family: "Pixelify Sans", ui-monospace, monospace; font-size: 15px; border: none; }
+  .window[data-look="pixel"] :is(.page-title, h1, h2, h3, .brand, .nav, .btn, .seg button, .chip, .tag, .pill, .clock, .acc b, .players-acc b, .quick .q b, .stat-row b, .tc b, .eyebrow, .opt-label, .side-label, kbd, .theme-toggle button) {
+    font-family: "Silkscreen", ui-monospace, monospace; font-weight: 400; letter-spacing: 0; }
+  .window[data-look="pixel"] .page-title { font-size: 26px; }
+  .window[data-look="pixel"] :is(.panel, .btn, .tc, .chip, .field, .drop, .seg) {
+    border: none; box-shadow: 0 -3px 0 var(--line), 0 3px 0 var(--line), -3px 0 0 var(--line), 3px 0 0 var(--line), 5px 6px 0 var(--px-drop); }
+  .window[data-look="pixel"] .btn:active { transform: translate(3px, 3px); box-shadow: 0 -3px 0 var(--line), 0 3px 0 var(--line), -3px 0 0 var(--line), 3px 0 0 var(--line); }
+  .window[data-look="pixel"] .btn.ghost { box-shadow: none; }
+  .window[data-look="pixel"] :is(.tc.on, .chip.on, .skin.on) { box-shadow: 0 -3px 0 var(--accent), 0 3px 0 var(--accent), -3px 0 0 var(--accent), 3px 0 0 var(--accent), 5px 6px 0 var(--px-drop); }
+  .window[data-look="pixel"] .sidebar { border-right: 3px solid var(--line); }
+  .window[data-look="pixel"] .topbar { border-bottom: 3px solid var(--line); }
+  .window[data-look="pixel"] .nav.on { background: var(--accent); color: var(--accent-ink); }
+  .window[data-look="pixel"] .nav.on svg { color: var(--accent-ink); }
+  .window[data-look="pixel"] .nav svg { image-rendering: pixelated; shape-rendering: crispEdges; }
+  .window[data-look="pixel"] :is(.grade, .mv .g) { box-shadow: 0 0 0 2px var(--line); font-family: "Silkscreen", monospace; }
+  .window[data-look="pixel"] .evalbar { box-shadow: 0 0 0 3px var(--line); }
+  .window[data-look="pixel"] .progress i { height: 9px; box-shadow: 0 0 0 2px var(--line); }
+  .window[data-look="pixel"] .sprite-slot { display: inline-block; width: 16px; height: 16px; background: repeating-conic-gradient(var(--faint) 0 25%, transparent 0 50%) 0 0/8px 8px; }
+
+  /* Analog scoresheet: paper, ruled lines, serif titles, walnut accent, red-pencil move numbers. */
+  .window[data-look="analog"] { font-family: "Avenir Next", "Helvetica Neue", sans-serif; }
+  .window[data-look="analog"] :is(.page-title, h1, h2, h3, .brand, .acc b, .players-acc b, .quick .q b, .stat-row b, .clock, .tc b) {
+    font-family: "Iowan Old Style", "Fraunces", Georgia, serif; font-weight: 500; letter-spacing: 0; }
+  .window[data-look="analog"] .page-title { font-size: 32px; font-style: italic; }
+  .window[data-look="analog"] :is(.panel, .btn, .tc, .chip, .field, .seg, .tag, .pill, .nav, .mv, .grow-row, .feedback, .slot) { border-radius: 3px !important; }
+  .window[data-look="analog"] .panel { box-shadow: 0 1px 0 var(--line), 0 0 0 1px var(--line); border-color: transparent; }
+  .window[data-look="analog"] .sidebar { border-right: 3px double var(--line); }
+  .window[data-look="analog"] .topbar { border-bottom: 3px double var(--line); }
+  .window[data-look="analog"] .nav.on { background: transparent; box-shadow: inset 3px 0 0 var(--accent); color: var(--text); }
+  .window[data-look="analog"] .nav.on svg { color: var(--accent); }
+  .window[data-look="analog"] .moves { background: repeating-linear-gradient(to bottom, transparent 0 30px, var(--line) 30px 31px); background-attachment: local; }
+  .window[data-look="analog"] .mrow { min-height: 31px; }
+  .window[data-look="analog"] .mrow .n { color: var(--pencil); font-family: "Iowan Old Style", Georgia, serif; font-style: italic; border-right: 1px solid var(--pencil); }
+  .window[data-look="analog"] .mv { font-family: "Iowan Old Style", Georgia, serif; font-size: 15px; font-weight: 500; }
+  .window[data-look="analog"] :is(.eyebrow, .opt-label, .side-label) { font-variant: small-caps; letter-spacing: .06em; font-size: 13px; }
+  .window[data-look="analog"] .btn.primary { box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); }
+
+  /* Minimal Swiss: one sans, big tight titles, hairline rules instead of boxes, one red accent, lots of air. */
+  .window[data-look="swiss"] { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; border: none; }
+  .window[data-look="swiss"] :is(.panel, .btn, .tc, .chip, .field, .seg, .seg button, .tag, .nav, .mv, .grow-row, .feedback, .slot, .clock, .drop) { border-radius: 2px !important; }
+  .window[data-look="swiss"] .scroll { padding: 40px 48px; }
+  .window[data-look="swiss"] .page-title { font-size: 44px; font-weight: 700; letter-spacing: -.035em; line-height: 1.05; margin-bottom: 8px; }
+  .window[data-look="swiss"] :is(h2, h3, .brand) { font-weight: 700; letter-spacing: -.02em; }
+  .window[data-look="swiss"] :is(.acc b, .players-acc b, .quick .q b, .stat-row b) { font-weight: 700; letter-spacing: -.04em; }
+  .window[data-look="swiss"] .panel { border: none; border-top: 2px solid var(--text); background: transparent; }
+  .window[data-look="swiss"] :is(.sidebar, .topbar) { border-color: transparent; }
+  .window[data-look="swiss"] .sidebar { box-shadow: inset -1px 0 0 var(--line); }
+  .window[data-look="swiss"] .nav.on { background: transparent; color: var(--text); font-weight: 700; }
+  .window[data-look="swiss"] .nav.on::after { content: ""; width: 8px; height: 8px; background: var(--accent); margin-left: auto; }
+  .window[data-look="swiss"] .nav.on svg { color: var(--text); }
+  .window[data-look="swiss"] .btn { border-color: var(--text); }
+  .window[data-look="swiss"] .btn.primary { border-color: transparent; }
+  .window[data-look="swiss"] .btn.ghost { border-color: transparent; }
+  .window[data-look="swiss"] :is(.eyebrow, .opt-label, .side-label) { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; font-weight: 700; }
+  .window[data-look="swiss"] .mv.on { background: transparent; box-shadow: inset 0 -2px 0 var(--accent); }
+  .window[data-look="swiss"] :is(.grade, .mv .g, .avatar) { border-radius: 0 !important; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #2a2e36; font: 14px/1.45 -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  .stage { padding: 36px 24px 40px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .stage > .note { color: #c9ced8; max-width: 1360px; width: 100%; margin: 0; font-size: 13px; }
+  .stage > .note b { color: #fff; }
+
+  .window { width: 1360px; height: 860px; border-radius: 12px; overflow: hidden; display: flex;
+            background: var(--canvas); color: var(--text); box-shadow: 0 30px 80px rgba(0,0,0,.5);
+            border: 1px solid rgba(255,255,255,.08); }
+
+  /* ----- Sidebar ----- */
+  .sidebar { width: 212px; flex-shrink: 0; background: var(--side); border-right: 1px solid var(--line);
+             display: flex; flex-direction: column; padding: 14px 12px; gap: 4px; }
+  .lights { display: flex; gap: 8px; padding: 2px 6px 22px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; font-weight: 700; font-size: 15px; letter-spacing: -.01em; }
+  .brand svg { width: 26px; height: 26px; }
+  .nav { display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 8px; color: var(--muted);
+         cursor: pointer; font-weight: 500; user-select: none; }
+  .nav svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .nav:hover { background: var(--raised); color: var(--text); }
+  .nav.on { background: var(--accent-soft); color: var(--text); }
+  .nav.on svg { color: var(--accent); }
+  .nav .count { margin-left: auto; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .side-label { font-size: 12px; color: var(--faint); padding: 18px 10px 6px; font-weight: 600; }
+  .grow { flex: 1; }
+  .account { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; font-size: 13px; }
+  .account .site { color: var(--faint); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .theme-toggle { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; background: var(--raised);
+                  border-radius: 8px; padding: 3px; }
+  .theme-toggle button { all: unset; text-align: center; padding: 5px 0; border-radius: 6px; font-size: 12px;
+                         font-weight: 600; color: var(--muted); cursor: pointer; }
+  .theme-toggle button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+
+  /* ----- Content ----- */
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .topbar { height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 26px;
+            border-bottom: 1px solid var(--line); }
+  .topbar h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
+  .topbar .sub { color: var(--muted); font-size: 13px; }
+  .scroll { flex: 1; overflow: auto; padding: 26px; }
+  .page-title { font-size: 28px; font-weight: 700; letter-spacing: -.025em; margin: 0 0 4px; }
+  .page-sub { color: var(--muted); margin: 0 0 24px; }
+
+  .btn { all: unset; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px;
+         padding: 0 14px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer;
+         border: 1px solid var(--line); color: var(--text); background: var(--panel); white-space: nowrap; }
+  .btn:hover { background: var(--raised); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn.big { height: 44px; font-size: 14px; padding: 0 20px; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .btn.ghost:hover { color: var(--text); background: var(--raised); }
+  kbd { font: 600 11px -apple-system, sans-serif; color: var(--muted); border: 1px solid var(--line); border-bottom-width: 2px;
+        border-radius: 5px; padding: 1px 6px; background: var(--panel); }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .seg { display: inline-flex; background: var(--raised); border-radius: 9px; padding: 3px; gap: 2px; }
+  .seg button { all: unset; padding: 6px 13px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+  .seg button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+  .pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 650; }
+  .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; font-size: 11px;
+         font-weight: 650; background: var(--raised); color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .board { display: block; border-radius: 6px; }
+  .board.pixel { border-radius: 0; }
+
+  /* ----- Home ----- */
+  .home-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
+  .feature { display: flex; gap: 20px; padding: 18px; }
+  .feature .info { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .eyebrow { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .feature h3 { margin: 0; font-size: 19px; letter-spacing: -.015em; }
+  .acc-row { display: flex; gap: 22px; margin-top: 2px; }
+  .acc { display: flex; flex-direction: column; }
+  .acc b { font-size: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .acc span { font-size: 12px; color: var(--muted); }
+  .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 18px; }
+  .quick .q { padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+  .quick .q:hover { border-color: var(--accent); }
+  .quick .q b { font-size: 20px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .quick .q span { color: var(--muted); font-size: 12.5px; }
+  .section-head { display: flex; align-items: baseline; gap: 10px; margin: 28px 0 10px; }
+  .section-head h2 { font-size: 16px; margin: 0; letter-spacing: -.01em; }
+  .section-head a { margin-left: auto; color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .games { display: flex; flex-direction: column; }
+  .grow-row { display: grid; grid-template-columns: 64px 1.6fr 1fr 90px 90px 92px; align-items: center; gap: 12px;
+              padding: 10px 14px; border-radius: 9px; cursor: pointer; }
+  .grow-row:hover { background: var(--raised); }
+  .grow-row + .grow-row { border-top: 1px solid var(--line); }
+  .grow-row:hover + .grow-row { border-top-color: transparent; }
+  .opp { display: flex; align-items: center; gap: 10px; font-weight: 600; min-width: 0; }
+  .opp small { color: var(--muted); font-weight: 500; }
+  .avatar { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+            font-weight: 700; flex-shrink: 0; }
+  .muted { color: var(--muted); }
+  .right { text-align: right; }
+
+  /* ----- Board screens ----- */
+  .arena { flex: 1; display: flex; gap: 26px; padding: 22px 26px; min-height: 0; justify-content: center; }
+  .board-col { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+  .player { display: flex; align-items: center; gap: 10px; height: 40px; }
+  .player .name { font-weight: 650; }
+  .player .rating { color: var(--muted); font-size: 13px; }
+  .player .you { font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 99px; }
+  .clock { margin-left: auto; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+           padding: 4px 14px; border-radius: 9px; background: var(--raised); color: var(--muted); min-width: 104px; text-align: right; }
+  .clock.run { background: var(--text); color: var(--canvas); }
+  .board-row { display: flex; gap: 10px; }
+  .evalbar { width: 12px; border-radius: 6px; overflow: hidden; background: #0b0e14; position: relative; flex-shrink: 0; }
+  .evalbar i { position: absolute; left: 0; right: 0; bottom: 0; background: #f1ede4; transition: height .35s; }
+  .side { width: 390px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+
+  /* Review */
+  .players-acc { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 16px; gap: 10px; }
+  .players-acc .who { font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .players-acc b { font-size: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .coach { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .coach .head { display: flex; align-items: center; gap: 10px; }
+  .grade { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+           font-weight: 800; font-size: 13px; flex-shrink: 0; }
+  .coach .head b { font-size: 16px; }
+  .coach .head .ev { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 13px;
+                     padding: 2px 8px; border-radius: 6px; background: var(--raised); }
+  .coach p { margin: 0; color: var(--text); line-height: 1.55; }
+  .coach .actions { display: flex; gap: 8px; }
+  .moves { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
+  .mrow { display: grid; grid-template-columns: 34px 1fr 1fr; align-items: center; }
+  .mrow .n { color: var(--faint); font-size: 12.5px; padding-left: 8px; font-variant-numeric: tabular-nums; }
+  .mv { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 7px; cursor: pointer; font-weight: 550; }
+  .mv:hover { background: var(--raised); }
+  .mv.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+  .mv .g { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+           font-size: 9px; font-weight: 800; }
+  .graph { cursor: pointer; display: block; }
+  .navbar { display: flex; align-items: center; gap: 6px; }
+  .navbar .btn { width: 40px; padding: 0; font-size: 16px; }
+  .hints { display: flex; gap: 14px; color: var(--muted); font-size: 12px; align-items: center; margin-left: auto; }
+  .hints span { display: inline-flex; gap: 5px; align-items: center; }
+  .counts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 14px; }
+
+  /* Play */
+  .status { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .status h3 { margin: 0; font-size: 20px; letter-spacing: -.015em; }
+  .opt-label { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 7px; }
+  .tc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tc { padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); cursor: pointer; display: flex; flex-direction: column; }
+  .tc b { font-size: 17px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .tc span { font-size: 12px; color: var(--muted); }
+  .tc.on { border-color: var(--accent); background: var(--accent-soft); }
+  .tc.off { opacity: .35; cursor: not-allowed; }
+  .switch { width: 38px; height: 22px; border-radius: 99px; background: var(--raised); position: relative; cursor: pointer; border: 1px solid var(--line); }
+  .switch i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: .2s; }
+  .switch.on { background: var(--accent); border-color: transparent; }
+  .switch.on i { left: 18px; background: #fff; }
+  .challenge { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+
+  /* Puzzles */
+  .pz-themes { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { all: unset; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--line); font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--text); }
+  .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+  .progress { display: flex; gap: 6px; }
+  .progress i { flex: 1; height: 6px; border-radius: 3px; background: var(--raised); }
+  .progress i.done { background: var(--win); }
+  .feedback { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; font-weight: 600; }
+  .feedback.ok { background: rgba(92,194,122,.14); color: var(--win); }
+  .feedback.bad { background: rgba(239,107,95,.14); color: var(--loss); }
+  .feedback.idle { background: var(--raised); color: var(--muted); font-weight: 500; }
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .stat-row div { padding: 12px 16px; display: flex; flex-direction: column; }
+  .stat-row div + div { border-left: 1px solid var(--line); }
+  .stat-row b { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .stat-row span { font-size: 12px; color: var(--muted); }
+
+  /* Appearance */
+  .skins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .import { display: grid; grid-template-columns: 1fr 380px; gap: 22px; padding: 20px; }
+  .drops { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .drop { border: 1.5px dashed var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .h { display: flex; align-items: center; gap: 10px; }
+  .drop .h b { font-size: 14px; }
+  .drop .h .st { margin-left: auto; font-size: 12.5px; font-weight: 600; }
+  .drop p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .slot { aspect-ratio: 1; border-radius: 8px; background: var(--raised); display: grid; place-items: center; position: relative; overflow: hidden; }
+  .slot img { width: 86%; height: 86%; object-fit: contain; }
+  .slot span { color: var(--faint); font-size: 11px; font-weight: 700; }
+  .slot.missing { box-shadow: inset 0 0 0 1.5px var(--loss); }
+  .tiles { display: flex; gap: 8px; }
+  .tiles div { width: 64px; height: 64px; border-radius: 8px; background: var(--raised) center/cover; display: grid; place-items: center; color: var(--faint); font-size: 11px; font-weight: 700; }
+  .field { all: unset; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--text); width: 100%; box-sizing: border-box; }
+  .field:focus { border-color: var(--accent); }
+  .skin { padding: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 10px; }
+  .skin.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .skin .meta { display: flex; align-items: center; justify-content: space-between; }
+  .skin b { font-size: 14px; }
+  .setting { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+  .setting + .setting { border-top: 1px solid var(--line); }
+  .setting .txt { flex: 1; }
+  .setting .txt div:last-child { color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <p class="note"><b>Redesign mockup.</b> Click through the sidebar. Everything here works for real in the mockup:
+    step through the review with ← →, drag or click pieces, solve the puzzle (Black to move), switch Dark and Light at the bottom left,
+    and pick a board skin under Appearance; it changes every board.</p>
+  <div class="looks" id="looks"><span>Window theme:</span></div>
+  <div class="window" id="win" data-theme="dark" data-look="classic">
+    <aside class="sidebar">
+      <div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+      <div class="brand">
+        <svg viewBox="0 0 26 26"><rect width="26" height="26" rx="7" fill="var(--accent)"/><path d="M8 20 C8 15 12 14 11.5 11 L8.5 13 L6.5 11 L9.5 6.5 L10.3 3.5 L13 5.5 C18 6 20.5 11 19.5 20 Z" fill="var(--accent-ink)"/></svg>
+        Chess Review
+      </div>
+      <div class="nav" data-screen="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11 12 4.5 20 11v8.5h-5.5v-5h-5v5H4z"/></svg>Home</div>
+      <div class="nav" data-screen="games"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Games<span class="count">67</span></div>
+      <div class="nav" data-screen="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17 9 11l4 3.5 7.5-8"/><path d="M15 6.5h5.5V12"/></svg>Review</div>
+      <div class="nav" data-screen="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M10 3h4M18.5 6.5l1.5-1.5"/></svg>Play</div>
+      <div class="nav" data-screen="puzzles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 5h4.2a2.3 2.3 0 1 1 4.6 0H18v4.2a2.3 2.3 0 1 1 0 4.6V19h-4.2a2.3 2.3 0 1 0-4.6 0H5v-4.2a2.3 2.3 0 1 0 0-4.6z"/></svg>Puzzles</div>
+      <div class="nav" data-screen="appearance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-1 1.2-2-.7-1.3.2-2.7 1.7-2.7h2.1a3.5 3.5 0 0 0 3.5-3.5C20.5 7.2 16.7 3.5 12 3.5z"/><circle cx="8" cy="11" r="1.2" fill="currentColor"/><circle cx="11.5" cy="7.5" r="1.2" fill="currentColor"/><circle cx="16" cy="9" r="1.2" fill="currentColor"/></svg>Appearance</div>
+      <div class="grow"></div>
+      <div class="side-label">Accounts</div>
+      <div class="account"><span class="dot" style="background:var(--muted)"></span><div><div>TheWalkingFat</div><div class="site">chess.com · games only</div></div></div>
+      <div class="account"><span class="dot" style="background:var(--win)"></span><div><div>TheWalkingFat</div><div class="site">Lichess · signed in</div></div></div>
+      <div class="theme-toggle"><button data-theme="dark" class="on">Dark</button><button data-theme="light">Light</button></div>
+    </aside>
+    <section class="content" id="content"></section>
+  </div>
+</div>
+
+<!--SHARED-->
+<script>
+// ---------------------------------------------------------------------------
+// Mockup data
+// ---------------------------------------------------------------------------
+
+const GRADES = {
+  brilliant: { c: '#2ec4b6', t: '!!', n: 'Brilliant' }, great: { c: '#5b9cf0', t: '!', n: 'Great move' },
+  best: { c: '#6cc070', t: '★', n: 'Best move' }, excellent: { c: '#8fcf7a', t: '✓', n: 'Excellent' },
+  good: { c: '#8fae98', t: '✓', n: 'Good' }, book: { c: '#c2a27a', t: '▤', n: 'Book move' },
+  inaccuracy: { c: '#f0c040', t: '?!', n: 'Inaccuracy' }, mistake: { c: '#f0923c', t: '?', n: 'Mistake' },
+  miss: { c: '#ee7166', t: '✕', n: 'Miss' }, blunder: { c: '#e5484d', t: '??', n: 'Blunder' },
+};
+
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+// [from, to, SAN, grade, eval after (White's view, pawns), coach text]
+const GAME = [
+  ['e2','e4','e4','book',0.3], ['e7','e5','e5','book',0.3], ['g1','f3','Nf3','book',0.35], ['b8','c6','Nc6','book',0.3],
+  ['f1','c4','Bc4','book',0.3], ['f8','c5','Bc5','book',0.35], ['c2','c3','c3','book',0.4], ['g8','f6','Nf6','book',0.4],
+  ['d2','d4','d4','best',0.45], ['e5','d4','exd4','best',0.4], ['e4','e5','e5','best',0.5], ['d7','d5','d5','best',0.35],
+  ['c4','b5','Bb5','best',0.4], ['f6','e4','Ne4','excellent',0.45], ['c3','d4','cxd4','best',0.4], ['c5','b4','Bb4+','good',0.6],
+  ['e1','f1','Kf1','mistake',-1.1, 'c1','d2','Bd2'], ['d8','h4','Qh4','great',-1.45],
+];
+const COACH = {
+  16: 'Kf1 gives up castling and walks into Qh4, which threatens Qxf2 mate. Bd2 blocked the check and kept your king safe.',
+  17: 'Qh4 attacks f2 twice. Only Qe1 or Qe2 still defends, and Black is now clearly better.',
+  13: 'Ne4 jumps into the centre and hits f2. Very close to the engine\'s first choice.',
+};
+const POSITIONS = [parseFen(START)];
+for (const m of GAME) { const p = { ...POSITIONS.at(-1) }; p[m[1]] = p[m[0]]; delete p[m[0]]; POSITIONS.push(p); }
+
+const RECENT = [
+  ['loss','rookie_ranger',1689,'Lichess','Rapid','78.4','Today'], ['win','pawnstorm_88',1702,'chess.com','Blitz','84.1','Today'],
+  ['win','Lichess AI level 3',0,'Lichess','Blitz','91.0','Yesterday'], ['draw','QuietBishop',1655,'chess.com','Rapid',null,'Yesterday'],
+  ['loss','knightowl',1740,'Lichess','Classical','71.6','Dec 11'], ['win','e4_enjoyer',1630,'chess.com','Rapid',null,'Dec 10'],
+  ['win','castle_queenside',1671,'Lichess','Rapid','86.3','Dec 9'], ['loss','gambit_goblin',1718,'chess.com','Blitz',null,'Dec 8'],
+];
+
+const PUZZLE = {
+  fen: '4r3/pr1bB1pk/2p4p/4Qp1P/2P5/2PP1P2/P1K2n2/6R1', last: ['a5','e5'], rating: 1302,
+  themes: ['Deflection', 'Fork', 'Sacrifice', 'Long'],
+  solution: [['b7','b2'],['c2','b2'],['f2','d3'],['b2','a3'],['d3','e5']],
+};
+
+const state = { custom: [], draft: { name: '', board: null, tiles: null, images: {} }, screen: location.hash.slice(1) || 'home', skin: new URLSearchParams(location.search).get('skin') || 'night', ply: 17, playMode: 'live', pz: null, lobby: { mode: 0, tc: 1, rated: false } };
+const skin = () => SKIN_BY_ID[state.skin];
+const $ = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
+const content = document.getElementById('content');
+
+function sized(board, px) { board.style.width = board.style.height = px + 'px'; return board; }
+function avatar(name, white) {
+  return `<span class="avatar" style="background:${white ? '#f1ede4' : '#2a3142'};color:${white ? '#1b2233' : '#eef0f4'};border:1px solid var(--line)">${name[0].toUpperCase()}</span>`;
+}
+function resultPill(r) {
+  const c = { win: 'var(--win)', loss: 'var(--loss)', draw: 'var(--draw)' }[r];
+  return `<span class="pill" style="color:${c};background:color-mix(in srgb, ${c} 15%, transparent)">${{ win: 'Won', loss: 'Lost', draw: 'Draw' }[r]}</span>`;
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+
+function gameRows(n) {
+  return RECENT.slice(0, n).map(([r, opp, rating, site, speed, acc, date]) => `
+    <div class="grow-row" data-go="review">
+      ${resultPill(r)}
+      <div class="opp">${avatar(opp, false)}<span>${opp} <small class="num">${rating || ''}</small></span></div>
+      <div><span class="tag">${site}</span> <span class="muted">${speed}</span></div>
+      <div class="num ${acc ? '' : 'muted'}">${acc ? acc + '%' : 'Not reviewed'}</div>
+      <div class="muted">${date}</div>
+      <div class="right"><span class="btn ghost" style="height:28px">${acc ? 'Open' : 'Review'}</span></div>
+    </div>`).join('');
+}
+
+function home() {
+  const el = $(`<div class="scroll">
+    <h1 class="page-title">Good evening</h1>
+    <p class="page-sub">This week: 12 games, 79% average accuracy, 38 puzzles solved.</p>
+    <div class="home-grid">
+      <div class="panel feature" id="lastgame">
+        <div class="info">
+          <div class="eyebrow">Last game · Lichess rapid · 18 minutes ago</div>
+          <h3>You lost to rookie_ranger</h3>
+          <div class="acc-row"><div class="acc"><b>78.4</b><span>Your accuracy</span></div><div class="acc"><b>86.0</b><span>Theirs</span></div></div>
+          <div class="muted">The game turned on move 9: <b style="color:var(--text)">Kf1</b> let Black attack f2. One mistake and one inaccuracy to look at.</div>
+          <div style="display:flex;gap:8px;margin-top:auto"><span class="btn primary" data-go="review">Review the turning point</span><span class="btn" data-go="review">Whole game</span></div>
+        </div>
+      </div>
+      <div class="panel feature" id="daily">
+        <div class="info">
+          <div class="eyebrow">Daily puzzle · Lichess</div>
+          <h3>Black to move and win</h3>
+          <div class="muted">Rated 1302. Themes: fork, sacrifice.</div>
+          <div class="muted">Your puzzle rating <b class="num" style="color:var(--text)">1512</b> · 4 in a row</div>
+          <div style="margin-top:auto"><span class="btn primary" data-go="puzzles">Solve it</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="quick">
+      <div class="panel q" data-go="play"><b>10 + 0</b><span>Rapid · random opponent</span></div>
+      <div class="panel q" data-go="play"><b>15 + 10</b><span>Rapid · random opponent</span></div>
+      <div class="panel q" data-go="play"><b>5 + 3</b><span>Computer · level 3</span></div>
+      <div class="panel q" data-go="play"><b>Friend</b><span>Send a challenge</span></div>
+    </div>
+    <div class="section-head"><h2>Recent games</h2><span class="muted">chess.com and Lichess together</span><a data-go="games">See all 67</a></div>
+    <div class="panel games" style="padding:4px">${gameRows(5)}</div>
+  </div>`);
+  el.querySelector('#lastgame').prepend(sized(makeBoard(skin(), { pos: POSITIONS[17], last: ['e1','f1'], coords: false,
+    badge: { sq: 'f1', color: GRADES.mistake.c, text: '?' } }), 210));
+  el.querySelector('#daily').prepend(sized(makeBoard(skin(), { pos: parseFen(PUZZLE.fen), last: PUZZLE.last, flipped: true, coords: false }), 210));
+  return el;
+}
+
+function games() {
+  return $(`<div class="scroll">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+      <div><h1 class="page-title">Games</h1><p class="page-sub" style="margin:0">Pick a game to review. Reviews run on this Mac with Stockfish.</p></div>
+      <div style="margin-left:auto" class="seg"><button class="on">Both sites</button><button>chess.com</button><button>Lichess</button></div>
+      <span class="btn">Refresh</span>
+    </div>
+    <div class="panel games" style="padding:4px">${gameRows(8)}</div>
+  </div>`);
+}
+
+function evalGraph(w, h) {
+  const ys = [0.2, ...GAME.map(m => m[4])].map(v => h / 2 - Math.max(-4, Math.min(4, v)) / 4 * (h / 2 - 3));
+  const step = w / (ys.length - 1);
+  const pts = ys.map((y, i) => `${(i * step).toFixed(1)},${y.toFixed(1)}`);
+  const area = `M0,${h} L${pts.join(' L')} L${w},${h} Z`;
+  const x = state.ply * step;
+  const marks = GAME.map((m, i) => ['mistake', 'blunder', 'inaccuracy', 'great', 'brilliant', 'miss'].includes(m[3])
+    ? `<circle cx="${(i + 1) * step}" cy="${ys[i + 1]}" r="4.5" fill="${GRADES[m[3]].c}" stroke="var(--panel)" stroke-width="2"/>` : '').join('');
+  return `<svg class="graph panel" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="border-radius:8px;overflow:hidden">
+    <rect width="${w}" height="${h}" fill="#0b0e14"/>
+    <path d="${area}" fill="#ebe6db"/>
+    <line x1="0" x2="${w}" y1="${h / 2}" y2="${h / 2}" stroke="var(--accent)" stroke-opacity=".5"/>
+    <line x1="${x}" x2="${x}" y1="0" y2="${h}" stroke="var(--accent)" stroke-width="2"/>${marks}</svg>`;
+}
+
+function review() {
+  const ply = state.ply, m = GAME[ply - 1];
+  const g = m ? GRADES[m[3]] : null;
+  const evalNow = m ? m[4] : 0.2;
+  const BS = 560;
+  const el = $(`<div style="display:flex;flex-direction:column;height:100%">
+    <div class="topbar">
+      <span class="btn ghost" data-go="games" style="height:30px">‹ Games</span>
+      <h1>TheWalkingFat vs rookie_ranger</h1><span class="sub">Italian Game: Classical Variation</span>
+      <div class="hints"><span><kbd>←</kbd><kbd>→</kbd> Step</span><span><kbd>N</kbd> Next mistake</span><span><kbd>B</kbd> Better line</span><span><kbd>F</kbd> Flip</span></div>
+    </div>
+    <div class="arena">
+      <div class="board-col">
+        <div class="player" style="padding-left:22px">${avatar('r', false)}<span class="name">rookie_ranger</span><span class="rating">1689</span></div>
+        <div class="board-row"><div class="evalbar" style="height:${BS}px"><i style="height:${(50 + 50 * Math.tanh(evalNow / 3)).toFixed(1)}%"></i></div><div id="bslot"></div></div>
+        <div class="player" style="padding-left:22px">${avatar('T', true)}<span class="name">TheWalkingFat</span><span class="rating">1702</span><span class="you">You</span></div>
+        <div style="padding-left:22px;display:flex;flex-direction:column;gap:10px">
+          <div id="gslot"></div>
+          <div class="navbar"><span class="btn" data-step="-99">«</span><span class="btn" data-step="-1">‹</span><span class="btn" data-step="1">›</span><span class="btn" data-step="99">»</span>
+            <span class="muted num" style="margin-left:8px">Move ${Math.ceil(ply / 2)} of 9</span></div>
+        </div>
+      </div>
+      <div class="side">
+        <div class="panel">
+          <div class="players-acc">
+            <div><div class="who">${avatar('T', true)} You</div><b>78.4</b></div>
+            <div><div class="who">${avatar('r', false)} rookie_ranger</div><b>86.0</b></div>
+          </div>
+          <div class="counts">
+            ${[['best', 7], ['excellent', 1], ['book', 4], ['great', 1], ['good', 1], ['inaccuracy', 1], ['mistake', 1]].map(([k, n]) =>
+              `<span class="pill" style="background:color-mix(in srgb, ${GRADES[k].c} 16%, transparent);color:${GRADES[k].c}">${n} ${GRADES[k].n.split(' ')[0].toLowerCase()}</span>`).join('')}
+          </div>
+        </div>
+        <div class="panel coach">
+          ${g ? `<div class="head"><span class="grade" style="background:${g.c}">${g.t}</span><b>${m[2]} · ${g.n}</b><span class="ev">${evalNow > 0 ? '+' : ''}${evalNow.toFixed(1)}</span></div>
+          <p>${COACH[ply - 1] || ({ book: 'A well-known opening move.', best: 'The best move here. Stockfish agrees.', good: 'A fine move. Stockfish preferred something a little more active.' }[m[3]])}</p>
+          ${m[5] ? `<div class="actions"><span class="btn primary">Show ${m[7]} line</span><span class="btn">Try it yourself</span></div>` : ''}`
+          : '<div class="head"><b>Start of the game</b></div><p class="muted">Step through with → or jump to your mistakes with N.</p>'}
+        </div>
+        <div class="panel moves" id="moves"></div>
+      </div>
+    </div>
+  </div>`);
+  const arrows = m && m[5] ? [{ from: m[5], to: m[6], color: 'rgba(92,194,122,.9)' }] : [];
+  el.querySelector('#bslot').appendChild(sized(makeBoard(skin(), {
+    pos: POSITIONS[ply], last: m ? [m[0], m[1]] : [], arrows,
+    badge: m ? { sq: m[1], color: g.c, text: g.t } : null,
+    marks: m ? [{ sq: m[1], color: g.c + '55' }] : [],
+  }), BS));
+  el.querySelector('#gslot').innerHTML = evalGraph(BS, 64);
+  el.querySelector('#gslot svg').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    state.ply = Math.round((e.clientX - r.left) / r.width * GAME.length); show();
+  });
+  let rows = '';
+  for (let i = 0; i < GAME.length; i += 2) {
+    const cell = j => { const mm = GAME[j]; if (!mm) return '<div></div>'; const gg = GRADES[mm[3]];
+      return `<div class="mv ${state.ply === j + 1 ? 'on' : ''}" data-ply="${j + 1}"><span class="g" style="background:${gg.c}">${gg.t}</span>${mm[2]}</div>`; };
+    rows += `<div class="mrow"><span class="n">${i / 2 + 1}.</span>${cell(i)}${cell(i + 1)}</div>`;
+  }
+  el.querySelector('#moves').innerHTML = rows;
+  return el;
+}
+
+function play() {
+  const BS = 560;
+  const live = state.playMode === 'live';
+  const L = state.lobby;
+  const tcs = [['10 + 0', 'Rapid'], ['10 + 5', 'Rapid'], ['15 + 10', 'Rapid'], ['30 + 0', 'Classical'], ['3 + 2', 'Blitz'], ['5 + 3', 'Blitz']];
+  const el = $(`<div style="display:flex;flex-direction:column;height:100%">
+    <div class="topbar">
+      <h1>${live ? 'Live game on Lichess' : 'Play on Lichess'}</h1>
+      <span class="sub">${live ? 'Rapid 10+5 · casual' : 'Signed in as TheWalkingFat'}</span>
+      <div style="margin-left:auto" class="seg" id="pm"><button data-pm="lobby" class="${live ? '' : 'on'}">New game</button><button data-pm="live" class="${live ? 'on' : ''}">Game in progress</button></div>
+    </div>
+    <div class="arena">
+      <div class="board-col">
+        <div class="player">${avatar('k', false)}<span class="name">${live ? 'knightowl' : 'Opponent'}</span><span class="rating">${live ? '1740' : ''}</span>${live ? '<span class="clock num">8:42</span>' : ''}</div>
+        <div id="bslot" style="${live ? '' : 'opacity:.55;filter:saturate(.7)'}"></div>
+        <div class="player">${avatar('T', true)}<span class="name">TheWalkingFat</span><span class="rating">1702</span><span class="you">You</span>${live ? '<span class="clock run num">9:06</span>' : ''}</div>
+      </div>
+      <div class="side">
+        ${live ? `
+        <div class="panel status">
+          <h3>Your move</h3>
+          <div class="muted">Drag a piece, or click it and then a square. The engine stays off until the game ends.</div>
+          <div style="display:flex;gap:8px"><span class="btn">Offer draw</span><span class="btn">Resign</span></div>
+        </div>
+        <div class="panel moves">${GAME.slice(0, 12).reduce((a, m, i) => a + (i % 2 ? '' : `<div class="mrow"><span class="n">${i / 2 + 1}.</span><div class="mv">${m[2]}</div><div class="mv">${GAME[i + 1] ? GAME[i + 1][2] : ''}</div></div>`), '')}</div>`
+        : `
+        <div class="panel status" style="gap:18px">
+          <div><div class="opt-label">Opponent</div><div class="seg" id="mode">${['Random', 'Computer', 'Friend'].map((n, i) => `<button data-mode="${i}" class="${L.mode === i ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+          <div><div class="opt-label">Time</div><div class="tc-grid">${tcs.map(([t, s], i) => {
+            const off = L.mode === 0 && s === 'Blitz';
+            return `<div class="tc ${L.tc === i ? 'on' : ''} ${off ? 'off' : ''}" data-tc="${i}" title="${off ? 'Lichess allows Blitz only against the computer or a friend' : ''}"><b>${t}</b><span>${s}</span></div>`; }).join('')}</div>
+            ${L.mode === 0 ? '<div class="muted" style="font-size:12px;margin-top:7px">Random opponents: 10 minutes or longer (a Lichess rule for apps).</div>' : ''}</div>
+          <div style="display:flex;align-items:center;gap:12px"><div class="switch ${L.rated ? 'on' : ''}" id="rated"><i></i></div><div><b>${L.rated ? 'Rated' : 'Casual'}</b><div class="muted" style="font-size:12px">${L.rated ? 'Counts for your Lichess rating' : 'Doesn\'t change your rating'}</div></div></div>
+          <span class="btn primary big">${['Find opponent', 'Start game', 'Send challenge'][L.mode]}</span>
+        </div>
+        <div class="panel challenge">${avatar('Q', false)}<div style="flex:1"><b>QuietBishop</b> <span class="muted num">1655</span><div class="muted" style="font-size:12.5px">challenges you · 10+5 rapid, casual</div></div><span class="btn primary" style="height:30px">Accept</span><span class="btn" style="height:30px">Decline</span></div>`}
+      </div>
+    </div>
+  </div>`);
+  // A playable board: White to move, pieces can be dragged or clicked anywhere.
+  const pos = live ? { ...POSITIONS[12] } : parseFen(START);
+  el.querySelector('#bslot').appendChild(sized(makeBoard(skin(), {
+    pos, last: live ? ['d7', 'd5'] : [],
+    canPick: sq => pos[sq] && pos[sq] === pos[sq].toUpperCase(),
+    targetsFor: () => ({}),
+    onMove(from, to, st) { st.pos[to] = st.pos[from]; delete st.pos[from]; st.last = [from, to]; },
+  }), BS));
+  return el;
+}
+
+function puzzles() {
+  const BS = 560;
+  if (!state.pz) state.pz = { pos: parseFen(PUZZLE.fen), step: 0, last: PUZZLE.last, fb: null, hint: null };
+  const pz = state.pz;
+  const solved = pz.step >= PUZZLE.solution.length;
+  const mine = Math.ceil(PUZZLE.solution.length / 2), doneMine = Math.ceil(pz.step / 2);
+  const fb = solved ? '<div class="feedback ok">✓ Solved. Nxe5 wins the queen. +9 rating</div>'
+    : pz.fb === 'ok' ? '<div class="feedback ok">✓ Good move. Keep going.</div>'
+    : pz.fb === 'bad' ? '<div class="feedback bad">✕ Not that one. Try again.</div>'
+    : '<div class="feedback idle">Find the best move for Black.</div>';
+  const el = $(`<div style="display:flex;flex-direction:column;height:100%">
+    <div class="topbar"><h1>Puzzles</h1><span class="sub">From the Lichess puzzle database</span>
+      <div style="margin-left:auto" class="seg"><button class="on">Training</button><button>Daily</button><button>Streak</button></div></div>
+    <div class="arena">
+      <div class="board-col">
+        <div id="bslot"></div>
+      </div>
+      <div class="side">
+        <div class="panel status">
+          <div style="display:flex;align-items:center;gap:10px">${avatar('B', false)}<h3>Black to move</h3><span class="tag" style="margin-left:auto">Rated ${PUZZLE.rating}</span></div>
+          <div class="progress">${Array.from({ length: mine }, (_, i) => `<i class="${i < doneMine ? 'done' : ''}"></i>`).join('')}</div>
+          ${fb}
+          <div style="display:flex;gap:8px">
+            ${solved ? '<span class="btn primary" id="next">Next puzzle</span>' : '<span class="btn" id="hint">Hint</span><span class="btn ghost" id="sol">Show solution</span>'}
+          </div>
+          ${solved ? `<div class="pz-themes">${PUZZLE.themes.map(t => `<span class="tag">${t}</span>`).join('')}</div>` : ''}
+        </div>
+        <div class="panel stat-row"><div><b>1512</b><span>Puzzle rating</span></div><div><b>4</b><span>In a row</span></div><div><b>38</b><span>This week</span></div></div>
+        <div class="panel status">
+          <div class="opt-label" style="margin:0">Practise a theme</div>
+          <div class="pz-themes">${['Mix', 'Fork', 'Pin', 'Mate in 1', 'Mate in 2', 'Hanging piece', 'Sacrifice', 'Endgame', 'Defence', 'Opening'].map((t, i) => `<button class="chip ${i === 0 ? 'on' : ''}">${t}</button>`).join('')}</div>
+          <div class="muted" style="font-size:12.5px">Your results count for your Lichess puzzle rating while you're signed in.</div>
+        </div>
+      </div>
+    </div>
+  </div>`);
+  const board = makeBoard(skin(), {
+    pos: pz.pos, flipped: true, last: pz.last, marks: pz.hint ? [{ sq: pz.hint, color: 'rgba(91,156,240,.55)' }] : [],
+    canPick: sq => !solved && pz.pos[sq] && pz.pos[sq] === pz.pos[sq].toLowerCase(),
+    targetsFor: () => ({}),
+    onMove(from, to) {
+      const [ef, et] = PUZZLE.solution[pz.step];
+      if (from !== ef || to !== et) { pz.fb = 'bad'; show(); return false; }
+      const apply = (f, t) => { pz.pos[t] = pz.pos[f]; delete pz.pos[f]; pz.last = [f, t]; pz.step++; };
+      apply(from, to); pz.fb = 'ok'; pz.hint = null; show();
+      const reply = PUZZLE.solution[pz.step];
+      if (reply) setTimeout(() => { apply(reply[0], reply[1]); show(); }, 450);
+    },
+  });
+  el.querySelector('#bslot').appendChild(sized(board, BS));
+  el.querySelector('#hint')?.addEventListener('click', () => { pz.hint = PUZZLE.solution[pz.step][0]; show(); });
+  el.querySelector('#sol')?.addEventListener('click', () => {
+    const run = () => { if (pz.step >= PUZZLE.solution.length) return; const [f, t] = PUZZLE.solution[pz.step];
+      pz.pos[t] = pz.pos[f]; delete pz.pos[f]; pz.last = [f, t]; pz.step++; show(); setTimeout(run, 500); };
+    run();
+  });
+  el.querySelector('#next')?.addEventListener('click', () => { state.pz = null; show(); });
+  return el;
+}
+
+const ROLE_NAMES = { k: 'King', q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight', p: 'Pawn' };
+
+/** Works out which piece a file is from its name: wK.png, bn.svg, white-king.png, black_knight.png, K.png, n.png. */
+function pieceFromName(file) {
+  const raw = file.replace(/\.[a-z0-9]+$/i, ''), n = raw.toLowerCase();
+  const words = { king: 'k', queen: 'q', rook: 'r', castle: 'r', bishop: 'b', knight: 'n', horse: 'n', pawn: 'p' };
+  const tok = n.split(/[^a-z]+/).filter(Boolean);
+  let color = n.includes('white') || tok.includes('w') ? 'w' : n.includes('black') || tok.includes('b') ? 'b' : null;
+  let role = Object.entries(words).find(([w]) => n.includes(w))?.[1] || tok.find(t => /^[kqrnp]$/.test(t));
+  const code = tok.find(t => /^[wb][kqrbnp]$/.test(t));
+  if (code) { color = code[0]; role = code[1]; }
+  if (/^[kqrbnp]$/i.test(raw)) { role = n; color = raw === raw.toUpperCase() ? 'w' : 'b'; }
+  return color && role ? color + role : null;
+}
+
+/** Files from a drop, opening any dropped folders. */
+async function droppedFiles(dt) {
+  const out = [];
+  const walk = entry => new Promise(res => {
+    if (entry.isFile) entry.file(f => { out.push(f); res(); });
+    else entry.createReader().readEntries(async list => { for (const e of list) await walk(e); res(); });
+  });
+  const entries = [...dt.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.length) return [...dt.files];
+  for (const e of entries) await walk(e);
+  return out;
+}
+
+const readAsUrl = f => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+
+async function importPieces(files) {
+  const unknown = [];
+  for (const f of files) {
+    if (!/^image\//.test(f.type)) { unknown.push(f.name); continue; }
+    const key = pieceFromName(f.name);
+    if (key) state.draft.images[key] = await readAsUrl(f); else unknown.push(f.name);
+  }
+  state.draft.unknown = unknown;
+  show();
+}
+
+async function importBoard(files) {
+  const imgs = [...files].filter(f => /^image\//.test(f.type));
+  if (imgs.length === 1) { state.draft.board = await readAsUrl(imgs[0]); state.draft.tiles = null; }
+  else if (imgs.length >= 2) {
+    const light = imgs.find(f => /light|white/i.test(f.name)) || imgs[0];
+    const dark = imgs.find(f => f !== light && /dark|black/i.test(f.name)) || imgs.find(f => f !== light);
+    state.draft.tiles = { light: await readAsUrl(light), dark: await readAsUrl(dark) }; state.draft.board = null;
+  }
+  show();
+}
+
+function draftSkin() {
+  const d = state.draft, base = SKIN_BY_ID.night;
+  return { ...base, id: 'draft', name: d.name || 'My skin', tag: 'Imported', pixel: false, frame: null,
+    boardImage: d.board, tiles: d.tiles,
+    light: d.board || d.tiles ? base.light : base.light, dark: base.dark,
+    // Pieces left out come from Night Hall.
+    white: (r, w) => d.images['w' + r] ? imagePiece(d.images)(r, true) : base.white(r, w),
+    black: (r, w) => d.images['b' + r] ? imagePiece(d.images)(r, false) : base.black(r, w) };
+}
+
+/** Example files, so the import can be tried without having any. */
+function exampleFiles() {
+  const svg = b => new File([b], '', { type: 'image/svg+xml' });
+  const named = (b, name) => new File([b], name, { type: 'image/svg+xml' });
+  const pieces = [];
+  for (const [c, fill, line] of [['w', '#ffd9c2', '#7a2e1a'], ['b', '#1f5a5a', '#071f1f']])
+    for (const r of 'kqrbnp') pieces.push(named(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="${fill}" stroke="${line}" stroke-width="4" stroke-linejoin="round">${CLASSIC[r].replaceAll('{d}', line)}${CLASSIC.base}</g></svg>`, `${c}${r.toUpperCase()}.svg`));
+  const tile = (a, b) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><path d="M0 70 Q30 55 55 72 T100 64" stroke="${b}" stroke-width="3" fill="none" opacity=".5"/></svg>`;
+  const board = [named(tile('#f3efe6', '#d9d2c3'), 'light.svg'), named(tile('#4f8a83', '#2f6660'), 'dark.svg')];
+  return { pieces, board };
+}
+
+function appearance() {
+  const d = state.draft;
+  const found = Object.keys(d.images).length;
+  const el = $(`<div class="scroll">
+    <h1 class="page-title">Appearance</h1>
+    <p class="page-sub">The window theme changes the whole app. Picking one also picks its matching board, which you can change below.</p>
+    <div class="section-head" style="margin-top:0"><h2>Window theme</h2></div>
+    <div class="look-cards">${LOOKS.map(l => `<div class="panel look-card ${state.look === l.id ? 'on' : ''}" data-look-pick="${l.id}">
+      <div class="sw">${l.swatch.map(c => `<i style="background:${c}"></i>`).join('')}</div>
+      <b>${l.name}</b><p>${l.desc}</p></div>`).join('')}</div>
+    <div class="section-head"><h2>Board and pieces</h2></div>
+    <div class="skins" id="skins"></div>
+
+    <div class="section-head"><h2>Your own skin</h2><span class="muted">Use your own images for the board, the pieces, or both</span>
+      <a id="example">Try it with example files</a></div>
+    <div class="panel import">
+      <div class="drops">
+        <input class="field" id="skinname" placeholder="Name, for example: Teal tournament" value="${d.name}">
+        <div class="drop" id="dropboard">
+          <div class="h"><b>Board</b><span class="st" style="color:${d.board || d.tiles ? 'var(--win)' : 'var(--faint)'}">${d.board ? 'Whole-board image added' : d.tiles ? 'Light and dark squares added' : 'Optional'}</span></div>
+          <p>Drop one picture of the whole board, or two square pictures named <b>light</b> and <b>dark</b> that repeat across the squares. PNG, JPG or SVG.</p>
+          <div class="tiles"><div style="${d.tiles ? `background-image:url('${d.tiles.light}')` : d.board ? `background-image:url('${d.board}')` : ''}">${d.tiles || d.board ? '' : 'Light'}</div><div style="${d.tiles ? `background-image:url('${d.tiles.dark}')` : ''}">${d.tiles ? '' : d.board ? '' : 'Dark'}</div></div>
+        </div>
+        <div class="drop" id="droppieces">
+          <div class="h"><b>Pieces</b><span class="st" style="color:${found === 12 ? 'var(--win)' : found ? 'var(--accent)' : 'var(--faint)'}">${found === 12 ? 'All 12 pieces found' : found ? `${found} of 12 found` : 'Optional'}</span></div>
+          <p>Drop 12 pictures, or the folder they're in. Name them like <b>wK.png</b> and <b>bN.png</b>, or <b>white-king.png</b> and <b>black-knight.png</b>. PNG or SVG with a see-through background works best.</p>
+          <div class="slots">${['w', 'b'].map(c => [...'kqrbnp'].map(r => {
+            const src = d.images[c + r];
+            return `<div class="slot ${found && !src ? 'missing' : ''}" title="${c === 'w' ? 'White' : 'Black'} ${ROLE_NAMES[r].toLowerCase()}">${src ? `<img src="${src}">` : `<span>${c}${r.toUpperCase()}</span>`}</div>`; }).join('')).join('')}</div>
+          ${d.unknown?.length ? `<p style="color:var(--loss)">Couldn't tell which piece these are: ${d.unknown.join(', ')}. Rename them like wK.png.</p>` : ''}
+        </div>
+        <div style="display:flex;gap:8px"><span class="btn primary" id="saveskin">Save skin</span><span class="btn ghost" id="clearskin">Start over</span>
+          <span class="muted" style="font-size:12.5px;align-self:center;margin-left:6px">Anything you leave out comes from Night Hall.</span></div>
+      </div>
+      <div><div class="opt-label">Preview</div><div id="preview"></div></div>
+      <input type="file" id="fileboard" accept="image/*" multiple hidden>
+      <input type="file" id="filepieces" accept="image/*" multiple hidden>
+    </div>
+
+    <div class="section-head"><h2>Board</h2></div>
+    <div class="panel">
+      <div class="setting"><div class="txt"><div><b>Moving pieces</b></div><div>Drag a piece, or click it and then a square. Both always work.</div></div><div class="seg"><button class="on">Both</button><button>Drag only</button><button>Click only</button></div></div>
+      <div class="setting"><div class="txt"><div><b>Show legal moves</b></div><div>Dots on the squares the picked-up piece can go to.</div></div><div class="switch on"><i></i></div></div>
+      <div class="setting"><div class="txt"><div><b>Coordinates</b></div><div>Letters and numbers on the board edge.</div></div><div class="switch on"><i></i></div></div>
+      <div class="setting"><div class="txt"><div><b>Move animation</b></div><div>How fast pieces slide.</div></div><div class="seg"><button>Off</button><button class="on">Normal</button><button>Slow</button></div></div>
+    </div>
+  </div>`);
+  const FEN = 'r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R';
+  const grid = el.querySelector('#skins');
+  for (const s of [...SKINS, ...state.custom]) {
+    const card = $(`<div class="panel skin ${s.id === state.skin ? 'on' : ''}"><div class="meta"><b>${s.name}</b><span class="tag">${s.tag}</span></div></div>`);
+    card.prepend(sized(makeBoard(s, { pos: parseFen(FEN), last: ['g8', 'f6'], coords: false }), 236));
+    card.addEventListener('click', () => { state.skin = s.id; show(); });
+    grid.appendChild(card);
+  }
+  el.querySelector('#preview').appendChild(sized(makeBoard(draftSkin(), {
+    pos: parseFen(FEN), last: ['g8', 'f6'],
+    onMove(from, to, st) { st.pos[to] = st.pos[from]; delete st.pos[from]; st.last = [from, to]; },
+  }), 380));
+
+  // Drop zones: click to choose files, or drag files onto them.
+  for (const [zone, input, handler] of [['#dropboard', '#fileboard', importBoard], ['#droppieces', '#filepieces', importPieces]]) {
+    const z = el.querySelector(zone), i = el.querySelector(input);
+    z.addEventListener('click', () => i.click());
+    i.addEventListener('change', () => handler(i.files));
+    z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); });
+    z.addEventListener('dragleave', () => z.classList.remove('over'));
+    z.addEventListener('drop', async e => { e.preventDefault(); handler(await droppedFiles(e.dataTransfer)); });
+  }
+  el.querySelector('#skinname').addEventListener('input', e => { d.name = e.target.value; });
+  el.querySelector('#example').addEventListener('click', async () => {
+    const ex = exampleFiles(); d.name = d.name || 'Teal tournament';
+    await importBoard(ex.board); await importPieces(ex.pieces);
+  });
+  el.querySelector('#clearskin').addEventListener('click', () => { state.draft = { name: '', board: null, tiles: null, images: {} }; show(); });
+  el.querySelector('#saveskin').addEventListener('click', () => {
+    const skin = { ...draftSkin(), id: 'custom' + state.custom.length };
+    state.custom.push(skin); SKIN_BY_ID[skin.id] = skin; state.skin = skin.id;
+    state.draft = { name: '', board: null, tiles: null, images: {} }; show();
+  });
+  return el;
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+
+const LOOKS = [
+  { id: 'classic', name: 'Classic', skin: 'night', swatch: ['#13161d', '#1a1e27', '#e3b34f', '#eef0f4'], desc: 'Today\'s look: navy, ivory and brass.' },
+  { id: 'pixel', name: 'Pixel arcade', skin: 'pixel', swatch: ['#1d1430', '#2c1f45', '#e8a33c', '#f4e7c6'], desc: 'Plum and gold, pixel frames, pixel font and sprite icons.' },
+  { id: 'analog', name: 'Analog scoresheet', skin: 'walnut', swatch: ['#f4ecdc', '#fbf6ea', '#6b4426', '#a8321f'], desc: 'Cream paper, walnut, serif titles, a ruled move sheet.' },
+  { id: 'swiss', name: 'Minimal Swiss', skin: 'swiss', swatch: ['#ffffff', '#f2f2f2', '#111111', '#e63322'], desc: 'White, black and one red accent. Big titles, thin rules, lots of space.' },
+];
+state.look = new URLSearchParams(location.search).get('look') || 'classic';
+function setLook(id) {
+  const l = LOOKS.find(x => x.id === id); if (!l) return;
+  state.look = id; state.skin = l.skin; win.dataset.look = id;
+  document.querySelectorAll('#looks button').forEach(b => b.classList.toggle('on', b.dataset.lookPick === id));
+  show();
+}
+looks.insertAdjacentHTML('beforeend', LOOKS.map(l => `<button data-look-pick="${l.id}">${l.name}</button>`).join(''));
+
+const SCREENS = { home, games, review, play, puzzles, appearance };
+function show() {
+  content.replaceChildren(SCREENS[state.screen]());
+  document.querySelectorAll('.nav').forEach(n => n.classList.toggle('on', n.dataset.screen === state.screen));
+}
+document.addEventListener('click', e => {
+  const lk = e.target.closest('[data-look-pick]'); if (lk) { setLook(lk.dataset.lookPick); return; }
+  const go = e.target.closest('[data-go]'); if (go) { state.screen = go.dataset.go; show(); return; }
+  const nav = e.target.closest('.nav'); if (nav) { state.screen = nav.dataset.screen; show(); return; }
+  const th = e.target.closest('.theme-toggle button');
+  if (th) { document.getElementById('win').dataset.theme = th.dataset.theme;
+    document.querySelectorAll('.theme-toggle button').forEach(b => b.classList.toggle('on', b === th)); return; }
+  const st = e.target.closest('[data-step]'); if (st) { state.ply = Math.max(0, Math.min(GAME.length, state.ply + +st.dataset.step)); show(); return; }
+  const mv = e.target.closest('[data-ply]'); if (mv) { state.ply = +mv.dataset.ply; show(); return; }
+  const pm = e.target.closest('[data-pm]'); if (pm) { state.playMode = pm.dataset.pm; show(); return; }
+  const md = e.target.closest('[data-mode]'); if (md) { state.lobby.mode = +md.dataset.mode; if (state.lobby.mode === 0 && state.lobby.tc > 3) state.lobby.tc = 0; show(); return; }
+  const tc = e.target.closest('[data-tc]'); if (tc && !tc.classList.contains('off')) { state.lobby.tc = +tc.dataset.tc; show(); return; }
+  if (e.target.closest('#rated')) { state.lobby.rated = !state.lobby.rated; show(); }
+});
+document.addEventListener('keydown', e => {
+  if (state.screen !== 'review') return;
+  if (e.key === 'ArrowLeft') { state.ply = Math.max(0, state.ply - 1); show(); }
+  if (e.key === 'ArrowRight') { state.ply = Math.min(GAME.length, state.ply + 1); show(); }
+  if (e.key === 'n' || e.key === 'N') { state.ply = 17; show(); }
+});
+if (location.search.includes('light')) document.querySelector('.theme-toggle [data-theme=light]').click();
+setLook(state.look);
+</script>
+</body>
+</html>
