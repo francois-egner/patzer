@@ -639,7 +639,7 @@ impl ChessApp {
         self.learn.generation += 1;
         self.learn.page = Page::Lesson;
         let (pos, me) = learn::start_position(lesson, &mut self.learn.rng);
-        let error = engine::find_stockfish().is_none().then(|| "Stockfish is not installed. Open Terminal and run: brew install stockfish".to_string());
+        let error = engine::find_stockfish().is_none().then(|| os::NO_STOCKFISH.to_string());
         self.learn.run = Some(LessonRun {
             lesson,
             start: pos.clone(),
@@ -656,6 +656,16 @@ impl ChessApp {
             error,
         });
         cx.notify();
+    }
+
+    /// Stockfish was just installed: an open lesson goes on.
+    pub(super) fn learn_engine_ready(&mut self, cx: &mut Context<Self>) {
+        let waiting = self.learn.run.as_ref().filter(|r| r.error.as_deref() == Some(os::NO_STOCKFISH)).map(|r| r.lesson);
+        if let Some(lesson) = waiting {
+            let page = self.learn.page;
+            self.lesson_open(lesson, cx);
+            self.learn.page = page;
+        }
     }
 
     fn lesson_next(&mut self, cx: &mut Context<Self>) {
@@ -825,7 +835,7 @@ impl ChessApp {
                 }
                 if key == "backspace" {
                     c.typed.pop();
-                } else if let Some(ch) = ks.key_char.as_deref().filter(|_| !ks.modifiers.platform && !ks.modifiers.control) {
+                } else if let Some(ch) = ks.key_char.as_deref().filter(|_| os::typing(&ks.modifiers)) {
                     let ch = ch.to_ascii_lowercase();
                     let want_file = c.typed.is_empty();
                     let ok = ch.len() == 1

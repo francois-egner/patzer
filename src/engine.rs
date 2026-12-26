@@ -2,7 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 /// Engine evaluation, always from White's point of view.
@@ -83,32 +82,13 @@ pub struct Engine {
     stdout: BufReader<ChildStdout>,
 }
 
-/// Find a Stockfish binary on this machine.
-pub fn find_stockfish() -> Option<PathBuf> {
-    let candidates = [
-        "/opt/homebrew/bin/stockfish",
-        "/usr/local/bin/stockfish",
-        "/usr/bin/stockfish",
-    ];
-    for c in candidates {
-        let p = PathBuf::from(c);
-        if p.exists() {
-            return Some(p);
-        }
-    }
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|d| d.join("stockfish"))
-        .find(|p| p.exists())
-}
+pub use crate::os::find_stockfish;
 
 impl Engine {
     /// Start Stockfish using `threads` CPU threads and `hash_mb` MB of hash.
     pub fn start(threads: usize, hash_mb: usize) -> Result<Engine, String> {
-        let path = find_stockfish().ok_or_else(|| {
-            "Stockfish not found. Install it with: brew install stockfish".to_string()
-        })?;
-        let mut child = Command::new(path)
+        let path = find_stockfish().ok_or(crate::os::NO_STOCKFISH)?;
+        let mut child = crate::os::hide_console(&mut Command::new(path))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -279,7 +259,7 @@ pub struct Job {
 
 /// Analyse every position of a game. `progress` counts finished positions;
 /// setting `cancel` stops early with an error.
-/// How many engines to run side by side: one per core, leaving two for the app and macOS.
+/// How many engines to run side by side: one per core, leaving two for the app and the system.
 pub fn worker_count() -> usize {
     std::thread::available_parallelism()
         .map(|n| n.get().saturating_sub(2))

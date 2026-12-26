@@ -1,8 +1,9 @@
-//! Remembers usernames and settings, keeps the Lichess sign-in in the Keychain,
+//! Remembers usernames and settings, keeps the Lichess sign-in in the system's password store,
 //! and caches finished engine analysis on disk.
 
 use crate::engine::EngineLine;
 use crate::games::Source;
+use crate::os;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -159,7 +160,7 @@ pub fn save_config(cfg: &Config) {
     }
 }
 
-// ----- Lichess sign-ins, one key per account in the macOS Keychain -----
+// ----- Lichess sign-ins, one key per account in the macOS Keychain or the Windows Credential Manager -----
 
 const KEYCHAIN_SERVICE: &str = "local.patzer.app.lichess";
 /// Used while the app was called Chess Review.
@@ -177,19 +178,14 @@ fn test_file(key: &str) -> Option<PathBuf> {
     test_dir().map(|_| data_dir().join(key))
 }
 
-fn keychain(service: &str, key: &str) -> Option<String> {
-    let bytes = security_framework::passwords::get_generic_password(service, key).ok()?;
-    String::from_utf8(bytes).ok()
-}
-
 fn read_key(key: &str) -> Option<String> {
     match test_file(key) {
         Some(f) => std::fs::read_to_string(f).ok(),
-        None => keychain(KEYCHAIN_SERVICE, key).or_else(|| {
+        None => os::read_secret(KEYCHAIN_SERVICE, key).or_else(|| {
             // Take over a sign-in saved under the old name.
-            let token = keychain(OLD_KEYCHAIN_SERVICE, key)?;
+            let token = os::read_secret(OLD_KEYCHAIN_SERVICE, key)?;
             if write_key(key, &token).is_ok() {
-                let _ = security_framework::passwords::delete_generic_password(OLD_KEYCHAIN_SERVICE, key);
+                os::delete_secret(OLD_KEYCHAIN_SERVICE, key);
             }
             Some(token)
         }),
@@ -200,8 +196,7 @@ fn read_key(key: &str) -> Option<String> {
 fn write_key(key: &str, token: &str) -> Result<(), String> {
     match test_file(key) {
         Some(f) => std::fs::write(f, token).map_err(|e| e.to_string()),
-        None => security_framework::passwords::set_generic_password(KEYCHAIN_SERVICE, key, token.as_bytes())
-            .map_err(|e| format!("Could not save the sign-in in the Keychain: {e}")),
+        None => os::write_secret(KEYCHAIN_SERVICE, key, token),
     }
 }
 
@@ -212,7 +207,7 @@ fn delete_key(key: &str) {
         }
         None => {
             for service in [KEYCHAIN_SERVICE, OLD_KEYCHAIN_SERVICE] {
-                let _ = security_framework::passwords::delete_generic_password(service, key);
+                os::delete_secret(service, key);
             }
         }
     }

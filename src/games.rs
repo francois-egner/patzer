@@ -19,7 +19,7 @@ impl Source {
         match self {
             Source::ChessCom => "chess.com",
             Source::Lichess => "Lichess",
-            Source::Local => "this Mac",
+            Source::Local => crate::os::HERE,
             Source::File => "PGN file",
         }
     }

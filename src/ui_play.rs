@@ -185,17 +185,17 @@ impl PlayState {
     }
 }
 
-/// Typing a chat line: any printable text up to Lichess's limit; Backspace; Cmd+V.
+/// Typing a chat line: any printable text up to Lichess's limit; Backspace; Cmd+V or Ctrl+V.
 fn edit_chat(text: &mut String, ks: &gpui::Keystroke, cx: &mut Context<ChessApp>) {
     let room = |t: &String| CHAT_MAX.saturating_sub(t.chars().count());
-    if ks.modifiers.platform && ks.key == "v" {
+    if os::shortcut(&ks.modifiers) && ks.key == "v" {
         if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
             let n = room(text);
             text.extend(t.replace('\n', " ").chars().filter(|c| !c.is_control()).take(n));
         }
     } else if ks.key == "backspace" {
         text.pop();
-    } else if !ks.modifiers.platform && !ks.modifiers.control {
+    } else if os::typing(&ks.modifiers) {
         if let Some(ch) = &ks.key_char {
             if ch.chars().all(|c| !c.is_control()) && room(text) >= ch.chars().count() {
                 text.push_str(ch);
@@ -217,20 +217,6 @@ fn time_left_words(secs: u64) -> String {
 
 fn days_words(d: u32) -> String {
     if d == 1 { "1 day per move".into() } else { format!("{d} days per move") }
-}
-
-/// Plays a macOS system sound. Silent in tests.
-pub(super) fn play_file(s: Sound) {
-    if cfg!(test) {
-        return;
-    }
-    std::thread::spawn(move || {
-        let _ = std::process::Command::new("afplay")
-            .arg(s.file())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
-    });
 }
 
 impl ChessApp {
@@ -280,10 +266,10 @@ impl ChessApp {
         self.pref("play.chat") != Some("off")
     }
 
-    /// Play a macOS system sound without waiting for it.
+    /// Play a system sound without waiting for it.
     fn play_sound(&self, s: Sound) {
         if self.sound_on() {
-            play_file(s);
+            os::play_sound(s);
         }
     }
 

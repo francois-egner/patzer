@@ -2,6 +2,14 @@
 
 What every screen does. For a short tour with pictures, see the [README](../README.md).
 
+The app is the same on Mac, Windows and Linux. Where a shortcut says `Cmd`, press `Ctrl` on Windows and Linux.
+
+## Stockfish
+
+At every start Patzer checks whether Stockfish is there and works. If not, a bar appears at the top of the window. **Install Stockfish** downloads the official version from GitHub, compares its checksum, and puts it into Patzer's data folder. It needs no password and changes nothing else on your computer. **Cancel** stops the download.
+
+If you already have Stockfish, Patzer uses it. It looks in the usual places of Homebrew, winget and Linux packages and in your `PATH`; on Windows also next to `Patzer.exe`. Without Stockfish you can still play on Lichess, solve puzzles and watch games.
+
 ## Use it
 
 1. **Sign in to Lichess** to see your own games under **Games**. To review anyone else, pick Lichess or chess.com there, type a username and press Enter. chess.com needs no sign-in; Lichess only sends games to signed-in apps.
@@ -60,7 +68,7 @@ You can connect several Lichess accounts. They are listed at the bottom left, an
 
 ## Play on Lichess
 
-1. Click **Sign in to play**. Lichess opens in your browser; sign in there and allow the app. The app never sees your password: it gets a key that can only play games and send or answer challenges. The key is kept in the macOS Keychain. **Sign out** (Accounts) revokes it.
+1. Click **Sign in to play**. Lichess opens in your browser; sign in there and allow the app. The app never sees your password: it gets a key that can only play games and send or answer challenges. The key is kept in the macOS Keychain, on Windows in the Credential Manager, on Linux in the password store of the desktop. If there is none, it is a file in the data folder that only you can read. **Sign out** (Accounts) revokes it.
 2. Click **Play on Lichess**, pick an opponent and a time, then start:
    - **Random opponent**: 10 minutes or longer only (Lichess rule for apps).
    - **Computer**: Lichess's own engine, level 1 to 8, Blitz allowed, always casual.
@@ -98,7 +106,7 @@ Training (sidebar) works on your own games. Your connected Lichess accounts coun
 
 ## Play offline
 
-Play Stockfish on this Mac: no account, no internet, no clock. Eight strengths, from half-random moves to full strength. Take moves back, start from any position, and review the game afterwards. An unfinished game is kept when you close the app.
+Play Stockfish on your own computer: no account, no internet, no clock. Eight strengths, from half-random moves to full strength. Take moves back, start from any position, and review the game afterwards. An unfinished game is kept when you close the app.
 
 ## Learn
 
@@ -158,6 +166,6 @@ Nine boards and piece sets: Night Hall, Walnut Club, Pixel Arcade, Handheld, Dun
 
 ## Data
 
-Saved in `~/Library/Application Support/Patzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `openings.json`, `insights.json`, `offline.json` and `fresh.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain under `local.patzer.app.lichess`.
+Saved in `~/Library/Application Support/Patzer/`, on Windows in `%APPDATA%\Patzer\`, on Linux in `~/.local/share/Patzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `openings.json`, `insights.json`, `offline.json` and `fresh.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain (Windows: Credential Manager, Linux: password store) under `local.patzer.app.lichess`.
 
-Set `PATZER_DATA_DIR=/some/folder` to use another data folder (for testing). In that mode the Lichess key is stored as a file in that folder instead of the Keychain.
+Set `PATZER_DATA_DIR=/some/folder` to use another data folder (for testing). In that mode the Lichess key is stored as a file in that folder instead of the password store.

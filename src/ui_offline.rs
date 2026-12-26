@@ -341,7 +341,7 @@ impl ChessApp {
                     .flex()
                     .flex_col()
                     .gap(u(20.))
-                    .child(page_title("Play offline", "Stockfish on this Mac. No account, no internet, no clock."))
+                    .child(page_title("Play offline", &format!("Stockfish on {}. No account, no internet, no clock.", os::HERE)))
                     .children(self.error.clone().map(|e| div().text_size(u(13.)).text_color(rgb(th().loss)).child(e)))
                     .child(setup)
                     .children(finished),

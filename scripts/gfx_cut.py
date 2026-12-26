@@ -5,13 +5,17 @@
   gfx_cut.py IMAGE OUTDIR NAME --tile [--size 256]     # opaque square texture
   gfx_cut.py IMAGE OUTDIR NAME --art [--width 1200]    # one keyed illustration, aspect kept
 
-Names are given row by row, left to right. --pieces keeps one shared scale and a common
-baseline, so a pawn stays smaller than a king.
+Names are given row by row, left to right. --pieces takes names like wk or bp and
+gives every piece its height from HEIGHTS and a common baseline.
 """
 import argparse, sys
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
+
+# Share of the square, measured on the standard Lichess sets. A test in src/skins.rs checks them.
+HEIGHTS = {"k": 0.85, "q": 0.81, "b": 0.80, "n": 0.79, "r": 0.74, "p": 0.68}
+BASELINE = 0.91
 
 def key(img):
     a = np.asarray(img.convert("RGB")).astype(np.float32)
@@ -22,8 +26,8 @@ def key(img):
         sys.exit(f"background is not magenta: {bg.astype(int)}")
     dist = np.sqrt(((a - bg) ** 2).sum(axis=2))
     alpha = np.clip((dist - 70) / 80, 0, 1)
-    # Remove the magenta tint from soft edges.
-    edge = alpha < 1
+    # Remove the magenta tint from soft edges and the few solid pixels beside them.
+    edge = np.asarray(Image.fromarray(((alpha < 1) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))) > 0
     spill = np.clip(np.minimum(a[..., 0], a[..., 2]) - a[..., 1], 0, None) * edge
     a[..., 0] -= spill
     a[..., 2] -= spill
@@ -88,12 +92,11 @@ def main():
     if len(parts) != len(names):
         sys.exit(f"{len(parts)} cells but {len(names)} names")
     s = o.size
-    shared = min(s * 0.92 / max(c.height for c in parts), s * 0.96 / max(c.width for c in parts))
     for name, c in zip(names, parts):
-        k = shared if o.pieces else min(s * 0.94 / c.width, s * 0.94 / c.height)
+        k = min(s * HEIGHTS[name[-1]] / c.height, s * 0.94 / c.width) if o.pieces else min(s * 0.94 / c.width, s * 0.94 / c.height)
         c = c.resize((max(1, round(c.width * k)), max(1, round(c.height * k))), Image.LANCZOS)
         canvas = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-        y = round(s * 0.96) - c.height if o.pieces else (s - c.height) // 2
+        y = round(s * BASELINE) - c.height if o.pieces else (s - c.height) // 2
         canvas.paste(c, ((s - c.width) // 2, y))
         canvas.save(out / f"{name}.png", optimize=True)
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0] - 2026-12-26
+
+### Added
+- Patzer checks at the start whether Stockfish is there and works. If not, a bar at the top has a button that downloads and installs it. No Homebrew, Terminal or password needed.
+- Patzer for Windows 10 and 11: unzip the download and start Patzer.exe. Shortcuts use Ctrl, and Lichess sign-ins are kept in the Credential Manager.
+- Patzer for Linux, on Wayland and X11: unpack the download and run `./install.sh`. Lichess sign-ins are kept in the password store of your desktop.
+
+### Modified
+- All nine piece sets have new proportions, like the standard Lichess pieces: wider bodies, shorter pawns, and kings and queens that are easier to tell apart. The six painted sets are drawn anew.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

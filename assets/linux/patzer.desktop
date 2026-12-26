@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Patzer
+Comment=Review your chess games and train on your mistakes
+Exec=patzer
+Icon=patzer
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=chess;lichess;stockfish;
+StartupWMClass=patzer

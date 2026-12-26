@@ -15,7 +15,20 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Gives the .exe its icon and version details.
+#[cfg(windows)]
+fn exe_details() {
+    let mut res = winresource::WindowsResource::new();
+    // GPUI also shows icon 1 in the window and the taskbar.
+    res.set_icon_with_id("assets/icon/Patzer.ico", "1").set("ProductName", "Patzer").set("FileDescription", "Patzer");
+    res.compile().unwrap();
+}
+
 fn main() {
+    #[cfg(windows)]
+    exe_details();
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=assets/icon");
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/gfx");
     let mut files = Vec::new();
     walk(&root, &mut files);

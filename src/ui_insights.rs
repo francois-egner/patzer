@@ -106,7 +106,7 @@ impl ChessApp {
             return;
         }
         if engine::find_stockfish().is_none() {
-            self.insights.note = Some("Stockfish is not installed. Open Terminal and run: brew install stockfish".into());
+            self.insights.note = Some(os::NO_STOCKFISH.into());
             cx.notify();
             return;
         }

@@ -36,17 +36,17 @@ impl<T> Load<T> {
     }
 }
 
-/// Typing free text (messages, notes, searches): any printable character, Backspace, Cmd+V.
+/// Typing free text (messages, notes, searches): any printable character, Backspace, Cmd+V or Ctrl+V.
 /// Returns true when the text changed.
 pub(super) fn edit_free(text: &mut String, ks: &gpui::Keystroke, cx: &mut Context<ChessApp>, max: usize) -> bool {
     let before = text.len();
-    if ks.modifiers.platform && ks.key == "v" {
+    if os::shortcut(&ks.modifiers) && ks.key == "v" {
         if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
             let room = max.saturating_sub(text.chars().count());
             text.extend(t.replace(['\n', '\r', '\t'], " ").chars().filter(|c| !c.is_control()).take(room));
         }
     } else if ks.key == "backspace" {
-        if ks.modifiers.alt || ks.modifiers.platform {
+        if ks.modifiers.alt || os::shortcut(&ks.modifiers) {
             // Delete the last word.
             let trimmed = text.trim_end().len();
             text.truncate(trimmed);
@@ -55,11 +55,11 @@ pub(super) fn edit_free(text: &mut String, ks: &gpui::Keystroke, cx: &mut Contex
         } else {
             text.pop();
         }
-    } else if ks.key == "space" && !ks.modifiers.platform && !ks.modifiers.control {
+    } else if ks.key == "space" && os::typing(&ks.modifiers) {
         if text.chars().count() < max {
             text.push(' ');
         }
-    } else if !ks.modifiers.platform && !ks.modifiers.control {
+    } else if os::typing(&ks.modifiers) {
         if let Some(ch) = &ks.key_char {
             if ch.chars().all(|c| !c.is_control()) && text.chars().count() < max {
                 text.push_str(ch);

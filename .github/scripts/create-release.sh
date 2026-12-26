@@ -28,10 +28,17 @@ NOTES="$(mktemp)"
 
 ## Download
 
-Get \`Patzer-$VERSION-macos-arm64.zip\` below: macOS 12 or newer, Apple silicon. Unzip it and drag **Patzer** into Applications.
+**Mac** (macOS 12 or newer, Apple silicon): get \`Patzer-$VERSION-macos-arm64.zip\`, unzip it and drag **Patzer** into Applications.
 
-- Stockfish is needed for reviews: \`brew install stockfish\`
 - The app is not notarized by Apple. Right-click it and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
+
+**Windows** (Windows 10 or 11, 64-bit): get \`Patzer-$VERSION-windows-x64.zip\`, choose **Extract All** and start **Patzer.exe** in the new folder.
+
+- The app is not signed. If SmartScreen stops it, choose **More info → Run anyway**.
+
+**Linux** (64-bit Intel or AMD, a graphics driver with Vulkan): get \`Patzer-$VERSION-linux-x64.tar.gz\`, unpack it and run \`./install.sh\` in the new folder. Patzer is then in your app menu.
+
+Reviews need Stockfish. If it is missing, Patzer shows a button that installs it.
 
 ---
 

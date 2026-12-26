@@ -1,3 +1,6 @@
+// Release builds open no console window on Windows.
+#![cfg_attr(all(windows, not(debug_assertions), not(test)), windows_subsystem = "windows")]
+
 mod art;
 mod badges;
 mod chesscom;
@@ -16,12 +19,14 @@ mod li_watch;
 mod insights;
 mod mistakes;
 mod offline;
+mod os;
 mod pgn_file;
 mod play;
 mod puzzle;
 mod repertoire;
 mod review;
 mod skins;
+mod setup;
 mod storage;
 mod ui;
 
@@ -30,13 +35,29 @@ use gpui_platform::application;
 
 actions!(patzer, [Quit]);
 
+/// Prints problems of the window system and the graphics driver to the terminal.
+struct Problems;
+
+impl log::Log for Problems {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Warn
+    }
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!("{} {}: {}", r.level(), r.target(), r.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
 fn main() {
+    let _ = log::set_logger(&Problems).map(|()| log::set_max_level(log::LevelFilter::Warn));
     storage::move_old_data();
     application().run(|cx: &mut App| {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
-        // Cmd+Q, plus the standard app menu that shows it.
+        // Cmd+Q (Ctrl+Q on Windows), plus the standard app menu that shows it.
         cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+        cx.bind_keys([KeyBinding::new(if cfg!(target_os = "macos") { "cmd-q" } else { "ctrl-q" }, Quit, None)]);
         cx.set_menus(vec![Menu {
             name: "Patzer".into(),
             items: vec![MenuItem::action("Quit Patzer", Quit)],

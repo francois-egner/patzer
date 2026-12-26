@@ -318,17 +318,17 @@ impl WatchUi {
     }
 }
 
-/// Typing a link or a name: any printable text, Backspace, Cmd+V.
+/// Typing a link or a name: any printable text, Backspace, Cmd+V or Ctrl+V.
 fn edit_line(text: &mut String, ks: &gpui::Keystroke, cx: &mut Context<ChessApp>) {
     const MAX: usize = 120;
-    if ks.modifiers.platform && ks.key == "v" {
+    if os::shortcut(&ks.modifiers) && ks.key == "v" {
         if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
             let room = MAX.saturating_sub(text.chars().count());
             text.extend(t.trim().chars().filter(|c| !c.is_control()).take(room));
         }
     } else if ks.key == "backspace" {
         text.pop();
-    } else if !ks.modifiers.platform && !ks.modifiers.control {
+    } else if os::typing(&ks.modifiers) {
         if let Some(ch) = &ks.key_char {
             if ch.chars().all(|c| !c.is_control()) && text.chars().count() < MAX {
                 text.push_str(ch);
@@ -1440,7 +1440,7 @@ impl ChessApp {
                         .gap(u(14.))
                         .child(hint("Tab", "Next field"))
                         .child(hint("Enter", "Watch"))
-                        .child(hint("⌘V", "Paste")),
+                        .child(hint(os::PASTE, "Paste")),
                 )
                 .children(last),
         )

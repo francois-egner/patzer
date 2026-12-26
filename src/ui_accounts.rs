@@ -761,7 +761,7 @@ impl ChessApp {
             "Look up any player on Lichess or chess.com, or drop a PGN file on the window.".to_string()
         } else if file {
             match games.len() {
-                0 => "Games from a file on this Mac.".to_string(),
+                0 => format!("Games from a file on {}.", os::HERE),
                 1 => "One game. Pick it to review.".to_string(),
                 n => format!("{n} games. Pick one to review."),
             }

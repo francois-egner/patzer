@@ -36,6 +36,8 @@ mod training_view;
 mod openings_view;
 #[path = "ui_insights.rs"]
 mod insights_view;
+#[path = "ui_setup.rs"]
+mod setup_view;
 #[path = "ui_offline.rs"]
 mod offline_view;
 
@@ -45,6 +47,7 @@ use crate::badges;
 use crate::chesscom;
 use crate::games::{Game, Source};
 use crate::lichess;
+use crate::os;
 use crate::pixel_ui;
 use crate::engine::{self, Eval, Job};
 use crate::review::{self, Class, GameReview};
@@ -192,26 +195,26 @@ struct AppTheme {
 const THEMES: [AppTheme; 4] = [
     AppTheme {
         id: "classic", name: "Classic", desc: "Navy, ivory and brass.",
-        dark: DARK, light: LIGHT, body: "Avenir Next", title: "Iowan Old Style",
-        body_fallback: "Avenir Next", title_fallback: "Iowan Old Style",
+        dark: DARK, light: LIGHT, body: os::SANS, title: os::SERIF,
+        body_fallback: os::SANS, title_fallback: os::SERIF,
         radius: 1.0, round: true, border: 1.0, shade: Shade::Soft, skin: "night", sprites: false,
     },
     AppTheme {
         id: "pixel", name: "Pixel arcade", desc: "Plum and gold, pixel frames, pixel font and sprites.",
         dark: PIXEL_DARK, light: PIXEL_LIGHT, body: "Departure Mono", title: "Silkscreen",
-        body_fallback: "Menlo", title_fallback: "Menlo",
+        body_fallback: os::MONO, title_fallback: os::MONO,
         radius: 0.0, round: false, border: 2.0, shade: Shade::Hard(4.0), skin: "pixel", sprites: true,
     },
     AppTheme {
         id: "analog", name: "Analog scoresheet", desc: "Cream paper, walnut, serif titles.",
-        dark: ANALOG_DARK, light: ANALOG_LIGHT, body: "Avenir Next", title: "Iowan Old Style",
-        body_fallback: "Avenir Next", title_fallback: "Iowan Old Style",
+        dark: ANALOG_DARK, light: ANALOG_LIGHT, body: os::SANS, title: os::SERIF,
+        body_fallback: os::SANS, title_fallback: os::SERIF,
         radius: 0.35, round: true, border: 1.0, shade: Shade::None, skin: "walnut", sprites: false,
     },
     AppTheme {
         id: "swiss", name: "Minimal Swiss", desc: "White, black and one red accent.",
-        dark: SWISS_DARK, light: SWISS_LIGHT, body: "Helvetica Neue", title: "Helvetica Neue",
-        body_fallback: "Helvetica Neue", title_fallback: "Helvetica Neue",
+        dark: SWISS_DARK, light: SWISS_LIGHT, body: os::GROTESK, title: os::GROTESK,
+        body_fallback: os::GROTESK, title_fallback: os::GROTESK,
         radius: 0.2, round: true, border: 1.0, shade: Shade::None, skin: "swiss", sprites: false,
     },
 ];
@@ -258,13 +261,13 @@ fn fonts_ok(t: &AppTheme) -> bool {
 /// Font for body text.
 fn body_font() -> &'static str {
     let t = theme();
-    if fonts_ok(t) { t.body } else { t.body_fallback }
+    os::font(if fonts_ok(t) { t.body } else { t.body_fallback })
 }
 
 /// Font for page titles, headings and big numbers.
 fn title_font() -> &'static str {
     let t = theme();
-    if fonts_ok(t) { t.title } else { t.title_fallback }
+    os::font(if fonts_ok(t) { t.title } else { t.title_fallback })
 }
 
 /// Font for sentences that quote moves. Silkscreen has capitals only, which would turn the
@@ -290,6 +293,7 @@ fn bw() -> Pixels {
 
 /// Registers the pixel fonts from `assets/fonts` (next to the app bundle's resources, or the source folder).
 fn load_fonts(cx: &mut App) {
+    os::set_installed_fonts(&cx.text_system().all_font_names());
     let mut dirs: Vec<std::path::PathBuf> = Vec::new();
     // Only development builds look in the source folder: a published app must not know its path.
     #[cfg(debug_assertions)]
@@ -297,6 +301,10 @@ fn load_fonts(cx: &mut App) {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(contents) = exe.parent().and_then(|p| p.parent()) {
             dirs.insert(0, contents.join("Resources/fonts"));
+        }
+        // Windows and Linux: beside the program.
+        if let Some(folder) = exe.parent() {
+            dirs.insert(0, folder.join("fonts"));
         }
     }
     for dir in dirs {
@@ -458,6 +466,8 @@ pub struct ChessApp {
     training: training_view::TrainingUi,
     openings: openings_view::OpeningsUi,
     insights: insights_view::InsightsUi,
+    /// Whether Stockfish is there, and its installation.
+    setup: setup_view::SetupUi,
     offline: offline_view::OfflineUi,
     /// What the Lichess sign-in allows (None until checked or when signed out).
     scopes: Option<Vec<String>>,
@@ -534,6 +544,7 @@ impl ChessApp {
             openings: openings_view::OpeningsUi::new(),
             insights: insights_view::InsightsUi::new(),
             offline: offline_view::OfflineUi::new(),
+            setup: setup_view::SetupUi::new(),
             scopes: None,
         };
         app.check_scopes(cx);
@@ -542,11 +553,7 @@ impl ChessApp {
         if app.token.is_some() {
             app.ensure_play_running(cx);
         }
-        if engine::find_stockfish().is_none() {
-            app.error = Some(
-                "Stockfish is not installed. Open Terminal and run: brew install stockfish".into(),
-            );
-        }
+        app.setup_check(cx);
         app.load_games(cx);
         app.auto_begin(cx);
         app
@@ -816,16 +823,16 @@ impl ChessApp {
 // Small building blocks
 // ---------------------------------------------------------------------------
 
-/// Typing into a username field: letters, digits, "_" and "-"; Backspace; Cmd+V.
+/// Typing into a username field: letters, digits, "_" and "-"; Backspace; Cmd+V or Ctrl+V.
 fn edit_text(text: &mut String, ks: &gpui::Keystroke, cx: &mut Context<ChessApp>) {
     let ok = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
-    if ks.modifiers.platform && ks.key == "v" {
+    if os::shortcut(&ks.modifiers) && ks.key == "v" {
         if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
             text.extend(t.trim().chars().filter(|c| ok(*c)));
         }
     } else if ks.key == "backspace" {
         text.pop();
-    } else if !ks.modifiers.platform && !ks.modifiers.control {
+    } else if os::typing(&ks.modifiers) {
         if let Some(ch) = &ks.key_char {
             if ch.chars().all(ok) && text.len() < 30 {
                 text.push_str(ch);
@@ -837,13 +844,13 @@ fn edit_text(text: &mut String, ks: &gpui::Keystroke, cx: &mut Context<ChessApp>
 /// Typing a free-form name (letters, digits, spaces and punctuation).
 fn edit_name(text: &mut String, ks: &gpui::Keystroke, cx: &mut Context<ChessApp>) {
     let ok = |c: char| !c.is_control();
-    if ks.modifiers.platform && ks.key == "v" {
+    if os::shortcut(&ks.modifiers) && ks.key == "v" {
         if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
             text.extend(t.trim().chars().filter(|c| ok(*c)).take(40));
         }
     } else if ks.key == "backspace" {
         text.pop();
-    } else if !ks.modifiers.platform && !ks.modifiers.control {
+    } else if os::typing(&ks.modifiers) {
         if let Some(ch) = &ks.key_char {
             if ch.chars().all(ok) && text.chars().count() < 40 {
                 text.push_str(ch);
@@ -1778,11 +1785,9 @@ impl ChessApp {
     }
 
     /// The strip under the traffic lights: drags the window and holds navigation.
-    fn render_titlebar(&mut self, cx: &mut Context<Self>) -> gpui::Div {
+    fn render_titlebar(&mut self, window: &Window, cx: &mut Context<Self>) -> gpui::Div {
         let drag = || {
-            div().flex_1().h_full().on_mouse_down(MouseButton::Left, |_, window, _| {
-                window.start_window_move()
-            })
+            window_handle(div().flex_1().h_full())
         };
         // Real pixels: the macOS window buttons it sits beside never scale.
         let bar = div().h(px(TITLEBAR_H)).flex_shrink_0().flex().items_center().gap(u(14.)).pl(u(24.)).pr(u(20.));
@@ -1837,7 +1842,7 @@ impl ChessApp {
             }
             _ => bar.child(drag()),
         };
-        bar.children(style)
+        bar.children(style).children(window_buttons(window))
     }
 }
 
@@ -1851,13 +1856,14 @@ impl Render for ChessApp {
         badges::set_scale(window.scale_factor() * k);
         // The window size in design pixels: the layout below works in these.
         // The title bar keeps its real height, so only the rest of the window scales.
-        let (vw, vh) = (real_w / k, (real_h - TITLEBAR_H) / k + TITLEBAR_H);
+        let (vw, vh) = (real_w / k, (real_h - TITLEBAR_H) / k + TITLEBAR_H - self.setup.bar_h());
         // Board square size that fits the window.
         let by_h = (vh - TITLEBAR_H - 44.0 * 2.0 - 38.0 - 28.0) / 8.0;
         let by_w = (vw - shell::SIDEBAR_W - 48.0 - 22.0 - 28.0 - 380.0) / 8.0;
         let sq = by_h.min(by_w).clamp(40.0, 104.0).floor();
 
-        let titlebar = self.render_titlebar(cx);
+        let titlebar = self.render_titlebar(window, cx);
+        let setup = self.render_setup(cx);
         let body = match &self.screen {
             Screen::Login => self.render_login(cx),
             Screen::Home => self.render_home(cx),
@@ -1904,9 +1910,103 @@ impl Render for ChessApp {
             .text_size(u(14.))
             .child(sidebar)
             .relative()
-            .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(titlebar).child(body))
+            .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(titlebar).children(setup).child(body))
+            .children(resize_edges(window))
             .children((self.board.picker && self.has_board()).then(|| self.render_style_picker(cx)))
     }
+}
+
+/// Makes `strip` move the window. On Windows it acts as a real title bar: double click, snapping, menu.
+fn window_handle(strip: gpui::Div) -> gpui::Div {
+    if cfg!(windows) {
+        strip.window_control_area(gpui::WindowControlArea::Drag)
+    } else {
+        strip.on_mouse_down(MouseButton::Left, |ev, window, _| {
+            if cfg!(target_os = "linux") && ev.click_count == 2 {
+                window.zoom_window()
+            } else {
+                window.start_window_move()
+            }
+        })
+    }
+}
+
+/// The app draws the window frame itself: on Linux, unless the desktop insists on its own.
+fn own_frame(window: &Window) -> bool {
+    cfg!(target_os = "linux") && matches!(window.window_decorations(), gpui::Decorations::Client { .. })
+}
+
+/// Thin strips along the edges of the window that resize it. Only where the app draws the frame.
+fn resize_edges(window: &Window) -> Vec<gpui::Div> {
+    use gpui::ResizeEdge as E;
+    if !own_frame(window) || window.is_maximized() || window.is_fullscreen() {
+        return Vec::new();
+    }
+    let (thin, corner) = (px(5.), px(12.));
+    let strip = || div().absolute();
+    let edges = [
+        (strip().top_0().left_0().right_0().h(thin).cursor_ns_resize(), E::Top),
+        (strip().bottom_0().left_0().right_0().h(thin).cursor_ns_resize(), E::Bottom),
+        (strip().left_0().top_0().bottom_0().w(thin).cursor_ew_resize(), E::Left),
+        (strip().right_0().top_0().bottom_0().w(thin).cursor_ew_resize(), E::Right),
+        // Last, so the corners win over the sides.
+        (strip().top_0().left_0().size(corner).cursor_nwse_resize(), E::TopLeft),
+        (strip().top_0().right_0().size(corner).cursor_nesw_resize(), E::TopRight),
+        (strip().bottom_0().left_0().size(corner).cursor_nesw_resize(), E::BottomLeft),
+        (strip().bottom_0().right_0().size(corner).cursor_nwse_resize(), E::BottomRight),
+    ];
+    edges
+        .into_iter()
+        .map(|(d, edge)| {
+            d.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                cx.stop_propagation();
+                window.start_window_resize(edge)
+            })
+        })
+        .collect()
+}
+
+/// Minimise, maximise and close. macOS draws its own window buttons.
+fn window_buttons(window: &Window) -> Option<gpui::Div> {
+    use gpui::WindowControlArea as Area;
+    if !cfg!(windows) && !own_frame(window) {
+        return None;
+    }
+    // Windows has a font for these. Elsewhere, plain characters that every font has.
+    let [min, max, close] = if cfg!(windows) { ["\u{e921}", "\u{e922}", "\u{e8bb}"] } else { ["\u{2013}", "+", "\u{d7}"] };
+    let key = |id: &'static str, glyph: &'static str, area: Area| {
+        let close = area == Area::Close;
+        div()
+            .id(id)
+            .w(px(46.))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .map(|d| if cfg!(windows) { d.font_family("Segoe MDL2 Assets").text_size(px(10.)) } else { d.text_size(px(18.)) })
+            .hover(move |s| if close { s.bg(rgb(0xc42b1c)).text_color(rgb(0xffffff)) } else { s.bg(rgb(th().line)) })
+            // Windows handles the clicks itself.
+            .window_control_area(area)
+            .when(!cfg!(windows), |d| {
+                d.on_click(move |_, window, _| match area {
+                    Area::Min => window.minimize_window(),
+                    Area::Max => window.zoom_window(),
+                    _ => window.remove_window(),
+                })
+            })
+            .child(glyph)
+    };
+    Some(
+        div()
+            .h_full()
+            .flex()
+            .flex_shrink_0()
+            // The buttons reach the window's edge.
+            .mr(-u(20.))
+            .child(key("win-min", min, Area::Min))
+            .child(key("win-max", max, Area::Max))
+            .child(key("win-close", close, Area::Close)),
+    )
 }
 
 /// The window to open: the size it was last left at, else one in proportion to the screen.
@@ -1935,6 +2035,9 @@ pub fn open_main_window(cx: &mut App) {
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(20.), px(18.))),
             }),
+            // Linux: the title bar is the app's own, and the id connects the window to its icon.
+            window_decorations: Some(gpui::WindowDecorations::Client),
+            app_id: Some("patzer".into()),
             ..Default::default()
         },
         |window, cx| cx.new(|cx| ChessApp::new(window, cx)),

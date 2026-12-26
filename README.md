@@ -6,9 +6,9 @@
 
 **Find the move that lost your game, understand why, and don't play it again.**
 
-A free, native Mac app for your chess.com and Lichess games.
+A free, native app for Mac, Windows and Linux, for your chess.com and Lichess games.
 
-[**Download for Mac**](https://github.com/francois-egner/patzer/releases/latest) · [Install](#install) · [Manual](docs/manual.md) · [What's new](CHANGELOG.md)
+[**Download for Mac, Windows or Linux**](https://github.com/francois-egner/patzer/releases/latest) · [Install](#install) · [Manual](docs/manual.md) · [What's new](CHANGELOG.md)
 
 </div>
 
@@ -16,11 +16,11 @@ A free, native Mac app for your chess.com and Lichess games.
 
 *Patzer* is what German chess players call a blunder, and the person who keeps playing them. The app is for the second kind.
 
-- **Unlimited reviews.** Stockfish runs on your own Mac, so there is no daily limit and no subscription.
+- **Unlimited reviews.** Stockfish runs on your own computer, so there is no daily limit and no subscription.
 - **Reasons, not only numbers.** "Your rook on c5 was left without a defender, and Bxc5 takes it" says more than +6.3.
 - **Your mistakes become exercises.** They come back until you stop making them.
 - **chess.com and Lichess in one place.** Play live on Lichess from the same window.
-- **A real Mac app.** Written in Rust, drawn on the GPU, no browser inside.
+- **A real desktop app.** For macOS, Windows and Linux, written in Rust, drawn on the GPU, no browser inside.
 
 ## See where the game turned
 
@@ -59,7 +59,7 @@ Twelve openings are explained move by move, with the answers to what opponents p
 - **On Lichess:** random opponents, friends, the computer, and arena and Swiss tournaments, with chat, premoves and rematches.
 - **Offline:** Stockfish in eight strengths, from half-random moves to full power. No account, no internet, no clock. Start from any position, including the one you just lost.
 
-![A game against Stockfish on this Mac](docs/images/offline.webp)
+![An offline game against Stockfish](docs/images/offline.webp)
 
 ## Learn the basics, solve puzzles
 
@@ -82,24 +82,45 @@ Four themes that change the whole app, light and dark, and nine boards and piece
 
 ## Install
 
-You need a Mac with Apple silicon (M1 or newer), macOS 12 or later, and [Homebrew](https://brew.sh) for Stockfish.
+Reviews need Stockfish, a free chess engine. If it is missing, Patzer shows a bar at the top: click **Install Stockfish** and it downloads and sets up the official version (about 82 MB). Nothing else to install.
 
-1. Install Stockfish: `brew install stockfish`
-2. Download the zip from the [latest release](https://github.com/francois-egner/patzer/releases/latest), open it and drag **Patzer** into Applications.
-3. The first time, right-click the app and choose **Open**. If macOS still blocks it, allow it in System Settings → Privacy & Security. The app is not notarized by Apple yet.
-4. Click **Games**, pick chess.com, type your username and open a game. For Lichess games, sign in first.
+### Mac
+
+You need Apple silicon (M1 or newer) and macOS 12 or later.
+
+1. Download the zip from the [latest release](https://github.com/francois-egner/patzer/releases/latest), open it and drag **Patzer** into Applications.
+2. The first time, right-click the app and choose **Open**. If macOS still blocks it, allow it in System Settings → Privacy & Security. The app is not notarized by Apple yet.
+
+### Windows
+
+You need Windows 10 or 11, 64-bit.
+
+1. Download the Windows zip from the [latest release](https://github.com/francois-egner/patzer/releases/latest), right-click it and choose **Extract All**.
+2. Start **Patzer.exe** in the new folder. If SmartScreen stops it, choose **More info → Run anyway**. The app is not signed yet.
+
+### Linux
+
+You need a 64-bit Intel or AMD computer, Ubuntu 22.04 or a similarly recent distribution, and a graphics driver with Vulkan. It runs on Wayland and X11.
+
+1. Download the `linux-x64.tar.gz` from the [latest release](https://github.com/francois-egner/patzer/releases/latest) and unpack it.
+2. Run `./install.sh` in the new folder. Patzer is then in your app menu. `./install.sh --remove` removes it.
+
+### First game
+
+Click **Games**, pick chess.com, type your username and open a game. For Lichess games, sign in first.
 
 ## Your data, and fair play
 
-- **It stays on your Mac.** Reviews, exercises and statistics are files in your Library folder. There is no Patzer account, no ads and no tracking.
-- **It only talks to the chess sites.** Lichess and chess.com for games, puzzles, explorer and tablebase. Your Lichess password is never seen by the app; the sign-in key is kept in the macOS Keychain.
+- **It stays on your computer.** Reviews, exercises and statistics are files in your user folder. There is no Patzer account, no ads and no tracking.
+- **It only talks to the chess sites.** Lichess and chess.com for games, puzzles, explorer and tablebase. The one exception is GitHub, for the Stockfish download, and only when you press the button. Your Lichess password is never seen by the app; the sign-in key is kept in the macOS Keychain, the Windows Credential Manager or the password store of your Linux desktop.
 - **No help during games.** Stockfish never runs while you play a live game on Lichess.
 
 ## Build it yourself
 
 ```bash
-brew install stockfish
-./scripts/bundle.sh       # builds dist/Patzer.app
+./scripts/bundle.sh       # Mac: builds dist/Patzer.app
+./scripts/bundle.ps1      # Windows: builds dist\Patzer\Patzer.exe
+./scripts/bundle-linux.sh # Linux: builds dist/Patzer-<version>-linux-<arch>.tar.gz
 ```
 
 Everything else is in [docs/development.md](docs/development.md). Patzer is not affiliated with Lichess or chess.com. The players in the pictures are made up.

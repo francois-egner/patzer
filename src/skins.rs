@@ -166,11 +166,11 @@ impl Skin {
         hsla(self.sel)
     }
     pub fn coord_font(&self) -> &'static str {
-        match (self.pixel, crate::ui::pixel_fonts_loaded()) {
+        crate::os::font(match (self.pixel, crate::ui::pixel_fonts_loaded()) {
             (true, true) => "Departure Mono",
-            (true, false) => "Menlo",
-            _ => "Avenir Next",
-        }
+            (true, false) => crate::os::MONO,
+            _ => crate::os::SANS,
+        })
     }
     /// Frame width as a share of the board width (0 when there is no frame).
     pub fn frame_share(&self) -> f32 {
@@ -884,6 +884,34 @@ pub fn piece_image(skin: &Skin, role: Role, color: Color, size: f32) -> ImageSou
 mod tests {
     use super::*;
 
+    /// Height of the drawn part, as a share of the square.
+    fn height(rows: impl Iterator<Item = bool>) -> f32 {
+        let rows: Vec<bool> = rows.collect();
+        let first = rows.iter().position(|r| *r).unwrap();
+        let last = rows.iter().rposition(|r| *r).unwrap();
+        (last + 1 - first) as f32 / rows.len() as f32
+    }
+
+    /// Heights as in the standard Lichess sets: a pawn is clearly the shortest, a king the tallest.
+    #[test]
+    fn pieces_have_the_usual_proportions() {
+        let want = [('k', 0.85), ('q', 0.81), ('b', 0.80), ('n', 0.79), ('r', 0.74), ('p', 0.68)];
+        let check = |set: &str, key: &str, h: f32, w: f32| assert!((h - w).abs() < 0.03, "{set} {key}: {h:.2}, not {w:.2}");
+        for (piece, w) in want {
+            for c in ['w', 'b'] {
+                let key = format!("{c}{piece}");
+                for set in ["night", "walnut", "swiss", "bauhaus", "marble", "ink"] {
+                    let png = art::raw(&format!("skins/{set}/{key}")).unwrap();
+                    let png = image::load_from_memory(png).unwrap().to_rgba8();
+                    check(set, &key, height(png.rows().map(|mut r| r.any(|p| p[3] > 60))), w);
+                }
+                for arcade in [false, true] {
+                    let rows = &sprites(arcade)[&key];
+                    check("pixel", &key, height(rows.iter().map(|r| r.contains(|c| c != '.'))), w);
+                }
+            }
+        }
+    }
 
     #[test]
     fn pieces_from_another_skin() {

@@ -553,7 +553,7 @@ impl ChessApp {
                         if a.heard.is_none_or(|h| now - h > QUIET) {
                             let check = pieces.is_none() && pos.is_check();
                             if let Some((old, _)) = &a.shown {
-                                play_view::play_file(move_sound(old, cur, check));
+                                os::play_sound(move_sound(old, cur, check));
                             }
                         }
                         a.heard = Some(now);
@@ -618,13 +618,12 @@ impl ChessApp {
         }
 
         let dragging = self.board.drag.as_ref().filter(|d| d.moved && Some(d.kind) == active);
-        let pad = s * 0.02;
         let piece_at = |p: Piece, x: f32, y: f32| {
-            img(skins::piece_image(&skin, p.role, p.color, s - 2.0 * pad))
+            img(skins::piece_image(&skin, p.role, p.color, s))
                 .absolute()
-                .left(u(x + pad))
-                .top(u(y + pad))
-                .size(u(s - 2.0 * pad))
+                .left(u(x))
+                .top(u(y))
+                .size(u(s))
         };
         for (sq, p) in &fading {
             let (x, y) = square_xy(*sq, flipped, s);
@@ -638,11 +637,11 @@ impl ChessApp {
             let ghost = dragging.is_some_and(|d| d.from == sq);
             board = board.child(
                 at(sq).child(
-                    img(skins::piece_image(&skin, p.role, p.color, s - 2.0 * pad))
+                    img(skins::piece_image(&skin, p.role, p.color, s))
                         .absolute()
-                        .top(u(pad))
-                        .left(u(pad))
-                        .size(u(s - 2.0 * pad))
+                        .top(u(0.))
+                        .left(u(0.))
+                        .size(u(s))
                         .when(ghost, |i| i.opacity(0.3)),
                 ),
             );

@@ -521,10 +521,7 @@ pub fn sign_in(cancel: &AtomicBool, user: Option<&str>) -> Result<Account, Strin
     if let Some(user) = user {
         url.push_str(&format!("&username={}", percent_encode(user)));
     }
-    std::process::Command::new("open")
-        .arg(&url)
-        .status()
-        .map_err(|e| format!("Could not open the browser: {e}"))?;
+    crate::os::open_url(&url)?;
 
     let code = wait_for_code(&listener, &state, cancel)?;
 

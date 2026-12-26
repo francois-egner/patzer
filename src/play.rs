@@ -20,20 +20,6 @@ pub enum Sound {
     LowTime,
 }
 
-impl Sound {
-    /// A macOS system sound for it.
-    pub fn file(self) -> &'static str {
-        match self {
-            Sound::Move => "/System/Library/Sounds/Tink.aiff",
-            Sound::Capture => "/System/Library/Sounds/Pop.aiff",
-            Sound::Check => "/System/Library/Sounds/Ping.aiff",
-            Sound::Start => "/System/Library/Sounds/Glass.aiff",
-            Sound::End => "/System/Library/Sounds/Hero.aiff",
-            Sound::LowTime => "/System/Library/Sounds/Funk.aiff",
-        }
-    }
-}
-
 pub struct LiveGame {
     pub id: String,
     pub me: Color,
@@ -562,7 +548,6 @@ mod tests {
         assert_eq!(LiveGame::new_test(full("e2e4"), "me").last_move_sound(), Sound::Move);
         assert_eq!(LiveGame::new_test(full("e2e4 d7d5 e4d5"), "me").last_move_sound(), Sound::Capture);
         assert_eq!(LiveGame::new_test(full("e2e4 f7f6 d1h5"), "me").last_move_sound(), Sound::Check);
-        assert!(Sound::LowTime.file().starts_with("/System/Library/Sounds/"));
 
         let mut g = LiveGame::new_test(full(""), "me");
         g.apply(GameState {

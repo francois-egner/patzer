@@ -230,7 +230,7 @@ impl ChessApp {
 
     pub(super) fn openings_key(&mut self, ks: &gpui::Keystroke, cx: &mut Context<Self>) {
         let Some(d) = self.openings.drill.as_ref() else {
-            if ks.modifiers.platform && ks.key == "v" {
+            if os::shortcut(&ks.modifiers) && ks.key == "v" {
                 self.openings_paste(cx);
             }
             return;

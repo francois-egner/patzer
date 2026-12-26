@@ -582,7 +582,7 @@ impl ChessApp {
             .border_r_1()
             .border_color(rgb(th().line))
             // Room for the window buttons, and a handle to move the window.
-            .child(div().h(px(TITLEBAR_H)).flex_shrink_0().on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move()))
+            .child(window_handle(div().h(px(TITLEBAR_H)).flex_shrink_0()))
             .child(
                 div()
                     .id("nav")

@@ -631,7 +631,7 @@ impl ChessApp {
         self.explore.note = Some((text.into(), error));
     }
 
-    /// Cmd+V: a FEN sets up the position, a PGN loads the game.
+    /// Cmd+V or Ctrl+V: a FEN sets up the position, a PGN loads the game.
     fn ex_paste(&mut self, cx: &mut Context<Self>) {
         let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) else {
             self.ex_set_note("The clipboard has no text. Copy a FEN or a PGN first.", true);
@@ -882,12 +882,12 @@ impl ChessApp {
                 "backspace" => {
                     text.pop();
                 }
-                "v" if ks.modifiers.platform => {
+                "v" if os::shortcut(&ks.modifiers) => {
                     if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
                         *text = t.trim().chars().filter(|c| !c.is_control()).take(120).collect();
                     }
                 }
-                _ if !ks.modifiers.platform && !ks.modifiers.control => {
+                _ if os::typing(&ks.modifiers) => {
                     if let Some(ch) = &ks.key_char {
                         if ch.chars().all(|c| !c.is_control()) && text.chars().count() < 120 {
                             text.push_str(ch);
@@ -916,11 +916,11 @@ impl ChessApp {
                 let end = ex.tree.line_end(ex.cur);
                 self.ex_goto(end, cx);
             }
-            "f" if !ks.modifiers.platform => {
+            "f" if !os::shortcut(&ks.modifiers) => {
                 self.explore.flipped = !self.explore.flipped;
                 cx.notify();
             }
-            "v" if ks.modifiers.platform => self.ex_paste(cx),
+            "v" if os::shortcut(&ks.modifiers) => self.ex_paste(cx),
             "escape" => {
                 self.board.reset();
                 cx.notify();
@@ -1256,9 +1256,9 @@ impl ChessApp {
                             .items_center()
                             .gap(u(8.))
                             .child(div().flex_1().min_w_0().text_size(u(11.)).text_color(rgb(th().muted)).child(if on {
-                                "Local analysis on this Mac"
+                                format!("Local analysis on {}", os::HERE)
                             } else {
-                                "Stored Lichess evaluation, when there is one"
+                                "Stored Lichess evaluation, when there is one".to_string()
                             }))
                             .child(div().flex_shrink_0().text_size(u(11.)).text_color(rgb(th().muted)).child("Lines"))
                             .child(
@@ -1374,7 +1374,7 @@ impl ChessApp {
                 div()
                     .text_size(u(13.))
                     .text_color(rgb(th().muted))
-                    .child("Move the pieces to start. Paste a FEN or PGN with Cmd+V to set up a position or load a game."),
+                    .child(format!("Move the pieces to start. Paste a FEN or PGN with {} to set up a position or load a game.", os::PASTE)),
             );
         }
         for (variation, toks) in blocks {
