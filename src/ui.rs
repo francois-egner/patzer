@@ -252,6 +252,12 @@ fn title_font() -> &'static str {
     if fonts_ok(t) { t.title } else { t.title_fallback }
 }
 
+/// Font for sentences that quote moves. Silkscreen has capitals only, which would turn the
+/// pawn capture "bxc6" into what reads as the bishop capture "Bxc6".
+fn prose_font() -> &'static str {
+    if title_font() == "Silkscreen" { body_font() } else { title_font() }
+}
+
 /// A corner radius, scaled by the theme (square in Pixel arcade).
 fn rad(v: f32) -> Pixels {
     u(v * theme().radius)
@@ -1312,7 +1318,7 @@ impl ChessApp {
             );
 
         let body = div()
-            .font_family(title_font())
+            .font_family(prose_font())
             .text_size(u(16.))
             .line_height(u(24.))
             .child(if in_line {
