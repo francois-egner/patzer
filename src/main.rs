@@ -4,8 +4,10 @@
 mod art;
 mod badges;
 mod chesscom;
+mod drills;
 mod engine;
 mod games;
+mod gaps;
 mod lichess;
 mod pixel_ui;
 mod learn;
@@ -25,6 +27,7 @@ mod play;
 mod puzzle;
 mod repertoire;
 mod review;
+mod scout;
 mod skins;
 mod setup;
 mod storage;

@@ -212,6 +212,14 @@ pub fn fetch_explorer(src: &ExpSource, root_fen: &str, play: &[String], token: O
     }
 }
 
+/// How often each move (UCI) is played after `play` in rated Lichess games of these rating groups.
+pub fn fetch_replies(play: &[String], ratings: &str, token: &str) -> Result<Vec<(String, u64)>, String> {
+    let q = explorer_query(&fen_of(&Chess::default()), play);
+    let url = format!("{EXPLORER}/lichess?{q}&moves=12&topGames=0&recentGames=0&speeds=blitz,rapid,classical&ratings={ratings}");
+    let v: Value = get_from(&url, Some(token), "application/json")?.into_json().map_err(|e| e.to_string())?;
+    Ok(parse_explorer(&v).moves.into_iter().map(|m| (m.uci.clone(), m.total())).collect())
+}
+
 /// PGN of a master game from the explorer.
 pub fn masters_pgn(id: &str, token: Option<&str>) -> Result<String, String> {
     get_from(&format!("{EXPLORER}/masters/pgn/{id}"), token, "application/x-chess-pgn")?

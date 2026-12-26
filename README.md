@@ -40,6 +40,11 @@ Every review saves your worst moves as exercises. Find the better move, and the 
 
 ![An exercise made from a mistake in an earlier game, solved, with the better line](docs/images/training.webp)
 
+Two more exercises come from the same games:
+
+- **Safe or blunder:** two moves that look fine, and one of them loses. Pick the safe one before you see why.
+- **Won games:** positions you were winning and still did not win. Play them out against Stockfish until you do.
+
 ## Know what costs you points
 
 Insights puts your reviewed games side by side: accuracy over time, opening, middlegame and endgame, the kinds of mistakes you make, your rating, and how you score with each colour and each opening. One button reviews your last 20 games in the background.
@@ -48,11 +53,15 @@ Insights puts your reviewed games side by side: accuracy over time, opening, mid
 
 ## Learn and remember your openings
 
-Twelve openings are explained move by move, with the answers to what opponents play instead. Save one, add your own lines, or paste a PGN with all its variations. Patzer plays the other side and asks for your moves until you know them. Reviews then tell you where a game left your lines.
+Twelve openings are explained move by move, with the answers to what opponents play instead. Save one, add your own lines, or paste a PGN with all its variations. Patzer plays the other side and asks for your moves until you know them. Reviews then tell you where a game left your lines, and "Find gaps" lists the replies people really play that you have no answer to yet.
 
 ![An opening lesson: the opponent leaves the main line of the Italian Game, and the lesson explains the answer](docs/images/opening-lesson.webp)
 
 ![Drilling a saved opening line](docs/images/openings.webp)
+
+## Prepare for an opponent
+
+Look up any Lichess or chess.com player and press "Openings": what they play in their last 200 games, how they score with it, how they lose, and the line they do worst in.
 
 ## Play, online or off
 

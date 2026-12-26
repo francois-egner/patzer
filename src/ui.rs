@@ -32,6 +32,12 @@ mod auto_view;
 mod retry_view;
 #[path = "ui_training.rs"]
 mod training_view;
+#[path = "ui_drills.rs"]
+mod drills_view;
+#[path = "ui_scout.rs"]
+mod scout_view;
+#[path = "ui_gaps.rs"]
+mod gaps_view;
 #[path = "ui_openings.rs"]
 mod openings_view;
 #[path = "ui_insights.rs"]
@@ -464,6 +470,10 @@ pub struct ChessApp {
     batch: Option<desk::Batch>,
     auto: auto_view::AutoUi,
     training: training_view::TrainingUi,
+    drills: drills_view::DrillsUi,
+    scout: Option<scout_view::Scout>,
+    scout_gen: u64,
+    gaps: gaps_view::GapsUi,
     openings: openings_view::OpeningsUi,
     insights: insights_view::InsightsUi,
     /// Whether Stockfish is there, and its installation.
@@ -508,6 +518,7 @@ impl ChessApp {
         set_theme(&cfg.look.app_theme);
         shell::init_skins(&cfg.look);
         let board = BoardUi::new(&cfg.look);
+        let training = training_view::TrainingUi::new();
         let mut app = ChessApp {
             window_save: None,
             focus,
@@ -540,7 +551,11 @@ impl ChessApp {
             desk: desk::Desk::default(),
             batch: None,
             auto: auto_view::AutoUi::new(),
-            training: training_view::TrainingUi::new(),
+            drills: drills_view::DrillsUi::new(&training.deck),
+            scout: None,
+            scout_gen: 0,
+            gaps: Default::default(),
+            training,
             openings: openings_view::OpeningsUi::new(),
             insights: insights_view::InsightsUi::new(),
             offline: offline_view::OfflineUi::new(),
@@ -1395,6 +1410,7 @@ impl ChessApp {
                     div()
                         .flex_shrink_0()
                         .flex()
+                        .flex_wrap()
                         .gap(u(8.))
                         .px(u(18.))
                         .pt(u(4.))
@@ -1405,7 +1421,13 @@ impl ChessApp {
                         .child(
                             button("nextmistake0", if self.review_both() { "First mistake" } else { "My first mistake" }, false)
                                 .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.next_mistake(cx))),
-                        ),
+                        )
+                        // You were winning and did not win: play that position out.
+                        .children(self.drills_won_in(&r.game.id).map(|w| {
+                            let id = w.id.clone();
+                            button("won-here", "Win it now", false)
+                                .on_click(cx.listener(move |t, _: &ClickEvent, _, cx| t.won_start(&id, cx)))
+                        })),
                 );
         }
         let m = &r.review.moves[r.cur - 1];

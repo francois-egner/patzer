@@ -139,6 +139,7 @@ impl ChessApp {
         if !self.is_me(game.source, user) {
             return 0;
         }
+        self.drills_learn(game, user, rv);
         let me = if game.user_is_white(user) { Color::White } else { Color::Black };
         let added = self.training.deck.add_game(game, me, rv, storage::now());
         if added > 0 {

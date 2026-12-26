@@ -27,7 +27,7 @@ sudo apt install clang mold pkg-config libxkbcommon-dev libxkbcommon-x11-dev lib
 ./scripts/bundle-linux.sh            # builds dist/Patzer-<version>-linux-<arch>.tar.gz
 ```
 
-Everything that differs between the systems is in `src/os.rs`: fonts, shortcuts, sounds, sign-in storage and where Stockfish is. The window buttons for Windows and Linux are in `src/ui.rs`.
+Everything that differs between the systems is in `src/os.rs`: fonts, shortcuts, how sounds are played, sign-in storage and where Stockfish is. The window buttons for Windows and Linux are in `src/ui.rs`.
 
 Problems of the window system and the graphics driver are printed to the terminal. If the window stays empty on Ubuntu 22.04 without a graphics card (virtual machines, `xvfb`), the software Vulkan driver is the cause. Start the app with OpenGL instead: `VK_ICD_FILENAMES=/none patzer`.
 
@@ -74,3 +74,7 @@ xcrun notarytool store-credentials patzer --apple-id YOUR_APPLE_ID --team-id YOU
 The Mac app is built for Apple silicon. Stockfish is not part of the app; Patzer offers to install it.
 
 The icon is `assets/icon/AppIcon.icon`. Edit it in Icon Composer, then run `./scripts/icon.sh`.
+
+## Sounds
+
+`assets/sounds` is made by `python3 scripts/make_sounds.py` (needs numpy). Change the script, run it, build.

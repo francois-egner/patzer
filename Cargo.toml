@@ -1,10 +1,11 @@
 [package]
 name = "patzer"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 
 [dependencies]
 dirs = "7.0.0"
+getrandom = "0.4"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit"] }
 log = "0.4"

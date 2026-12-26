@@ -66,6 +66,16 @@ You can connect several Lichess accounts. They are listed at the bottom left, an
 - **Add or manage accounts** adds one or signs one out. Lichess connects the account your browser is signed in to, so switch to the other account on lichess.org first.
 - Challenges and game starts arrive for the active account only.
 
+## Openings of a player
+
+Look up a name under **Games** and press **Openings**, or press **Check openings** on a profile under Community. It reads the player's last 200 games:
+
+- Their moves, step by step, with the number of games and the score. Click a move to go on, or open the position on the analysis board.
+- **Weak spot:** the line where they score clearly less than usual. It only shows up when there are enough games to tell.
+- Their openings, and how they lose (time, checkmate, resignation).
+
+It works for your own games too. Lichess players need a Lichess sign-in, chess.com players don't. During a live game it is switched off.
+
 ## Play on Lichess
 
 1. Click **Sign in to play**. Lichess opens in your browser; sign in there and allow the app. The app never sees your password: it gets a key that can only play games and send or answer challenges. The key is kept in the macOS Keychain, on Windows in the Credential Manager, on Linux in the password store of the desktop. If there is none, it is a file in the data folder that only you can read. **Sign out** (Accounts) revokes it.
@@ -101,7 +111,9 @@ Storm, Streak and Racer can't be sent through the Lichess API.
 Training (sidebar) works on your own games. Your connected Lichess accounts count as you. For chess.com, look up your name under **Games** and press **This is me**. Home shows what is waiting today.
 
 - **My mistakes:** reviewing a game of yours saves its worst mistakes (up to 5) as exercises. Find a better move; other moves that are as good count too. Each one comes back after 1, 3, 7 and 21 days. A miss, a hint (`H`) or showing the answer brings it back the next day.
-- **Openings:** save lines from the analysis board (**Save this line to your openings**) or paste a PGN, where every variation becomes a line. The app plays the other side. Reviews then say where the game left your lines.
+- **Safe or blunder:** two moves in a position from your reviewed games, and one of them loses. Pick one (`1` / `2`, or play it on the board), then step through what happens (`→`). Blunders of your opponents are used too. Right answers come back later and later, wrong ones the next day.
+- **Won games:** positions where your winning chance was 85% or more, but you lost or drew. Play them out against Stockfish at full strength. Checkmate, or 12 moves that keep you clearly winning, count as won. Below 60% the win is gone, and you see which reply took it away. Taking a move back is fine for practice, but the position then stays on the list.
+- **Openings:** save lines from the analysis board (**Save this line to your openings**) or paste a PGN, where every variation becomes a line. The app plays the other side. Reviews then say where the game left your lines. **Find gaps** lists common replies you have no answer to, counted from Lichess games of players around your rating. **Add an answer** saves the reply Stockfish recommends. It needs a Lichess sign-in.
 - **Insights:** accuracy per game and per phase, your rating, results with White and with Black, the kinds of mistakes you make, and results per opening, for a time you choose. **Review my last 20 games** fills it in the background, about half a minute per game. It pauses while you play on Lichess.
 
 ## Play offline
@@ -166,6 +178,6 @@ Nine boards and piece sets: Night Hall, Walnut Club, Pixel Arcade, Handheld, Dun
 
 ## Data
 
-Saved in `~/Library/Application Support/Patzer/`, on Windows in `%APPDATA%\Patzer\`, on Linux in `~/.local/share/Patzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `openings.json`, `insights.json`, `offline.json` and `fresh.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain (Windows: Credential Manager, Linux: password store) under `local.patzer.app.lichess`.
+Saved in `~/Library/Application Support/Patzer/`, on Windows in `%APPDATA%\Patzer\`, on Linux in `~/.local/share/Patzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `drills.json`, `openings.json`, `insights.json`, `offline.json` and `fresh.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain (Windows: Credential Manager, Linux: password store) under `local.patzer.app.lichess`.
 
 Set `PATZER_DATA_DIR=/some/folder` to use another data folder (for testing). In that mode the Lichess key is stored as a file in that folder instead of the password store.

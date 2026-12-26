@@ -51,7 +51,7 @@ fn phase(pos: &Chess, ply: usize) -> usize {
 
 /// "Sicilian Defense: Najdorf Variation" -> "Sicilian Defense". chess.com writes no colon, so there
 /// the name ends at its first "Defense", "Game" and so on.
-fn family(name: &str) -> String {
+pub fn family(name: &str) -> String {
     if let Some((f, _)) = name.split_once(':') {
         return f.trim().to_string();
     }

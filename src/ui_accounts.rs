@@ -275,8 +275,9 @@ impl ChessApp {
         self.lookup = Some(Lookup { source, user: user.clone(), games: Vec::new(), loading: true, error: None, note: None, shown: PAGE });
         self.lookup_gen += 1;
         let generation = self.lookup_gen;
-        // Without the key: these games are public, and an expired sign-in must not get in the way.
-        self.in_background(cx, move || fetch_games(source, &user, None), move |t, r, _| {
+        // The games are public, but Lichess only sends them to signed-in apps.
+        let token = self.token.clone().filter(|_| source == Source::Lichess);
+        self.in_background(cx, move || fetch_games(source, &user, token.as_deref()), move |t, r, _| {
             if t.lookup_gen != generation {
                 return;
             }
@@ -289,6 +290,37 @@ impl ChessApp {
             }
         });
         cx.notify();
+    }
+
+    /// From a Lichess profile: the player's openings, with their games behind the other tab.
+    pub(super) fn scout_player(&mut self, user: String, cx: &mut Context<Self>) {
+        if self.play.in_running_game() {
+            return;
+        }
+        self.error = None;
+        self.screen = Screen::Games;
+        self.lookup_gen += 1;
+        self.lookup =
+            Some(Lookup { source: Source::Lichess, user: user.clone(), games: Vec::new(), loading: true, error: None, note: None, shown: PAGE });
+        self.scout_open(Source::Lichess, user, cx);
+    }
+
+    /// The opening check fetched the same player's games: no need to ask twice.
+    pub(super) fn lookup_fill(&mut self, source: Source, user: &str, r: Result<Vec<Game>, String>) {
+        if let Some(l) = self.lookup.as_mut().filter(|l| l.loading && l.source == source && l.user == user) {
+            l.loading = false;
+            match r {
+                Ok(games) => l.games = games,
+                Err(e) => l.error = Some(e),
+            }
+        }
+    }
+
+    /// The opening check was closed before it could fill the list of games.
+    pub(super) fn lookup_resume(&mut self, cx: &mut Context<Self>) {
+        if let Some((s, name)) = self.lookup.as_ref().filter(|l| l.loading).map(|l| (l.source, l.user.clone())) {
+            self.fetch_lookup(s, name, cx);
+        }
     }
 
     /// Marks the shown chess.com player as you, so their mistakes and statistics are collected.
@@ -756,7 +788,19 @@ impl ChessApp {
                     .h(u(36.))
                     .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.show_my_games(cx)))
             }));
-        let title = if mine { "Your games".to_string() } else if file { user.clone() } else { format!("Games of {user}") };
+        let scouting = self.scout_shown(source, &user);
+        let tabs = (!file && !user.is_empty() && (scouting || !loading && error.is_none())).then(|| {
+            let name = user.clone();
+            shell::seg_box()
+                .w(u(240.))
+                .child(shell::seg_button("tab-games".into(), "Games", !scouting).on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.scout_close(cx))))
+                .child(shell::seg_button("tab-openings".into(), "Openings", scouting).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| {
+                    if !t.scout_shown(source, &name) {
+                        t.scout_open(source, name.clone(), cx)
+                    }
+                })))
+        });
+        let title = if scouting && !mine { format!("Openings of {user}") } else if mine { "Your games".to_string() } else if file { user.clone() } else { format!("Games of {user}") };
         let sub = if user.is_empty() {
             "Look up any player on Lichess or chess.com, or drop a PGN file on the window.".to_string()
         } else if file {
@@ -765,6 +809,8 @@ impl ChessApp {
                 1 => "One game. Pick it to review.".to_string(),
                 n => format!("{n} games. Pick one to review."),
             }
+        } else if scouting {
+            format!("{user} on {}. The opening moves in these games, and how they turned out.", source.name())
         } else {
             format!("{user} on {}. Pick a game to review.", source.name())
         };
@@ -804,7 +850,11 @@ impl ChessApp {
                             ))
                         }))
                         .children((!user.is_empty() && !file).then(|| {
-                            button("refresh", "Refresh", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
+                            let name = user.clone();
+                            button("refresh", "Refresh", false).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| {
+                                if t.scout_shown(source, &name) {
+                                    return t.scout_open(source, name.clone(), cx);
+                                }
                                 match t.lookup.as_ref().map(|l| (l.source, l.user.clone())) {
                                     Some((s, name)) => t.fetch_lookup(s, name, cx),
                                     None => t.load_games(cx),
@@ -820,7 +870,8 @@ impl ChessApp {
                 .children(note.map(|n| div().text_size(u(13.)).text_color(rgb(th().muted)).child(n)))
                 .children(yours.then(|| self.auto_switch("auto-games", cx)))
                 .children(self.error.clone().map(|e| div().text_color(rgb(th().loss)).child(e)))
-                .child(list),
+                .children(tabs)
+                .child(if scouting { self.render_scout(cx) } else { list }),
         )
     }
 }

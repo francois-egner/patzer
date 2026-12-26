@@ -109,6 +109,7 @@ impl ChessApp {
 
     /// Freshly loaded games of yours: the new ones are queued for review.
     pub(super) fn auto_take(&mut self, source: Source, user: &str, games: &[Game], cx: &mut Context<Self>) {
+        self.drills_backfill(source, user, games, cx);
         if self.insights.record.fill_ratings(games, user) {
             self.insights.record.save();
         }

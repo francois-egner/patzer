@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0] - 2026-12-26
+
+### Added
+- Training, Safe or blunder: two moves in a position from your own games, and one of them loses. Pick the safe one, then see why the other one fails.
+- Training, Won games: positions where you were clearly winning but did not win. Play them out against Stockfish at full strength until you do. The review of such a game has a "Win it now" button.
+- Openings of any player: look somebody up under Games and press "Openings". It shows what they play in their last 200 games, how they score with it, how they lose, and the line they do worst in. It is switched off while you play a live game.
+- Training, Openings, "Find gaps": lists the common replies your saved lines have no answer to, from what players of your strength play on Lichess. One click adds Stockfish's answer.
+
+### Modified
+- New sounds: soft, felted pieces for moves and captures, and music-box notes for check and for the start and end of a game. They replace the system alert sounds and are the same on Mac, Windows and Linux.
+
+### Fixed
+- Signing in to Lichess works on Windows. It failed in 0.5.0.
+- Looking up another Lichess player shows their games again when you are signed in.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added

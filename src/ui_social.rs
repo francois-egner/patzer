@@ -1003,6 +1003,13 @@ impl ChessApp {
                 buttons = buttons.child(button("p-msg", "Write a message", false).on_click(self.social_focus(Field::Message, cx)));
             }
         }
+        if signed && !p.disabled {
+            let name = p.name.clone();
+            buttons = buttons.child(
+                button("p-scout", "Check openings", false)
+                    .on_click(cx.listener(move |t, _: &ClickEvent, _, cx| t.scout_player(name.clone(), cx))),
+            );
+        }
         let header = card()
             .p(u(20.))
             .flex()

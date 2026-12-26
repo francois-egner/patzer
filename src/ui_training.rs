@@ -1,5 +1,5 @@
-//! Training: your own mistakes as exercises. The other two tabs, your openings and the
-//! statistics over your games, live in `ui_openings.rs` and `ui_insights.rs`.
+//! Training: your own mistakes as exercises. The other tabs live in `ui_drills.rs`,
+//! `ui_openings.rs` and `ui_insights.rs`.
 
 use super::shell::{icon, Icon, page_title, seg_box, seg_button};
 use super::*;
@@ -9,6 +9,10 @@ use shakmaty::Move;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Tab {
     Mistakes,
+    /// Safe or blunder: one of two moves loses.
+    Picks,
+    /// Won positions that were not converted.
+    Won,
     Openings,
     Insights,
 }
@@ -405,22 +409,27 @@ impl ChessApp {
     pub(super) fn training_has_board(&self) -> bool {
         match self.training.tab {
             Tab::Mistakes => self.training.session.as_ref().is_some_and(|s| s.now.is_some()),
+            Tab::Picks | Tab::Won => self.drills_have_board(),
             Tab::Openings => self.openings_drilling(),
             Tab::Insights => false,
         }
     }
 
     pub(super) fn training_board_source(&self) -> Option<(Chess, Color)> {
-        if self.training.tab == Tab::Openings {
-            return self.openings_board_source();
+        match self.training.tab {
+            Tab::Openings => return self.openings_board_source(),
+            Tab::Picks | Tab::Won => return self.drills_board_source(),
+            _ => {}
         }
         let x = self.training.session.as_ref()?.now.as_ref()?;
         (x.stage == Stage::Asking).then(|| (x.pos.clone(), mistakes::solver(&x.start)))
     }
 
     pub(super) fn training_flipped(&self) -> bool {
-        if self.training.tab == Tab::Openings {
-            return self.openings_flipped();
+        match self.training.tab {
+            Tab::Openings => return self.openings_flipped(),
+            Tab::Picks | Tab::Won => return self.drills_flipped(),
+            _ => {}
         }
         self.training.session.as_ref().and_then(|s| s.now.as_ref()).is_some_and(|x| mistakes::solver(&x.start) == Color::Black)
     }
@@ -428,15 +437,17 @@ impl ChessApp {
     pub(super) fn training_move(&mut self, m: Move, cx: &mut Context<Self>) {
         match self.training.tab {
             Tab::Openings => self.openings_move(m, cx),
+            Tab::Picks | Tab::Won => self.drills_move(m, cx),
             _ => self.mistakes_move(m, cx),
         }
         cx.notify();
     }
 
     pub(super) fn training_key(&mut self, ks: &gpui::Keystroke, cx: &mut Context<Self>) {
-        if self.training.tab == Tab::Openings {
-            self.openings_key(ks, cx);
-            return;
+        match self.training.tab {
+            Tab::Openings => return self.openings_key(ks, cx),
+            Tab::Picks | Tab::Won => return self.drills_key(ks, cx),
+            Tab::Mistakes | Tab::Insights => {}
         }
         let Some(s) = self.training.session.as_mut() else { return };
         let done = s.now.as_ref().map(|x| (x.stage == Stage::Done, x.step));
@@ -461,27 +472,42 @@ impl ChessApp {
         if self.training_has_board() {
             return match self.training.tab {
                 Tab::Openings => self.render_drill(sq, cx),
+                Tab::Picks => self.render_pick(sq, cx),
+                Tab::Won => self.render_won(sq, cx),
                 _ => self.render_exercise(sq, cx),
             };
         }
         let (title, sub) = match self.training.tab {
             Tab::Mistakes => ("Training", "Mistakes from your own games. Find the better move this time."),
+            Tab::Picks => ("Training", "Two moves, one of them loses. Pick the safe one."),
+            Tab::Won => ("Training", "Games you were winning but did not win. Play them out until you do."),
             Tab::Openings => ("Training", "Your openings, drilled until the moves come by themselves."),
             Tab::Insights => ("Training", "What your reviewed games say about how you play."),
         };
-        let tabs = seg_box().w(u(400.)).children(
-            [(Tab::Mistakes, "My mistakes"), (Tab::Openings, "Openings"), (Tab::Insights, "Insights")].map(|(t, label)| {
+        let tabs = seg_box().w(u(700.)).children(
+            [
+                (Tab::Mistakes, "My mistakes"),
+                (Tab::Picks, "Safe or blunder"),
+                (Tab::Won, "Won games"),
+                (Tab::Openings, "Openings"),
+                (Tab::Insights, "Insights"),
+            ]
+            .map(|(t, label)| {
                 seg_button(SharedString::from(format!("tr-{label}")), label, self.training.tab == t)
                     .on_click(cx.listener(move |a, _: &ClickEvent, _, cx| a.training_tab(t, cx)))
             }),
         );
         let body = match self.training.tab {
             Tab::Mistakes => self.mistakes_home(cx),
+            Tab::Picks => self.picks_home(cx),
+            Tab::Won => self.won_home(cx),
             Tab::Openings => self.openings_home(cx),
             Tab::Insights => self.insights_home(cx),
         };
         let id = match self.training.tab {
             Tab::Mistakes => "training-mistakes",
+            Tab::Picks => "training-picks",
+            Tab::Won => "training-won",
             Tab::Openings => "training-openings",
             Tab::Insights => "training-insights",
         };

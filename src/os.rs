@@ -154,48 +154,47 @@ pub fn hide_console(cmd: &mut std::process::Command) -> &mut std::process::Comma
     cmd
 }
 
-/// The system sound for a game event.
-pub fn sound_file(s: Sound) -> PathBuf {
-    if cfg!(windows) {
-        let name = match s {
-            Sound::Move => "Windows Navigation Start.wav",
-            Sound::Capture => "Windows Balloon.wav",
-            Sound::Check => "ding.wav",
-            Sound::Start => "chimes.wav",
-            Sound::End => "tada.wav",
-            Sound::LowTime => "chord.wav",
-        };
-        let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-        PathBuf::from(windows).join("Media").join(name)
-    } else if cfg!(target_os = "linux") {
-        // Not every distribution has sound files, so Patzer writes its own.
-        crate::storage::data_dir().join("sounds").join(format!("{s:?}-1.wav").to_lowercase())
-    } else {
-        let name = match s {
-            Sound::Move => "Tink",
-            Sound::Capture => "Pop",
-            Sound::Check => "Ping",
-            Sound::Start => "Glass",
-            Sound::End => "Hero",
-            Sound::LowTime => "Funk",
-        };
-        PathBuf::from(format!("/System/Library/Sounds/{name}.aiff"))
+/// Patzer's own sounds, the same on every system. `scripts/make_sounds.py` makes them.
+fn sound_bytes(s: Sound) -> &'static [u8] {
+    match s {
+        Sound::Move => include_bytes!("../assets/sounds/move.wav"),
+        Sound::Capture => include_bytes!("../assets/sounds/capture.wav"),
+        Sound::Check => include_bytes!("../assets/sounds/check.wav"),
+        Sound::Start => include_bytes!("../assets/sounds/start.wav"),
+        Sound::End => include_bytes!("../assets/sounds/end.wav"),
+        Sound::LowTime => include_bytes!("../assets/sounds/lowtime.wav"),
     }
 }
 
-/// Plays a system sound without waiting for it. Silent in tests.
+const SOUNDS: [Sound; 6] = [Sound::Move, Sound::Capture, Sound::Check, Sound::Start, Sound::End, Sound::LowTime];
+
+/// The players of the three systems want a file, so the sounds are written out.
+fn sound_file(s: Sound) -> PathBuf {
+    crate::storage::data_dir().join("sounds").join(format!("{s:?}.wav").to_lowercase())
+}
+
+/// Writes the files that are missing or from another version of the app.
+fn write_sounds() {
+    for s in SOUNDS {
+        let (file, bytes) = (sound_file(s), sound_bytes(s));
+        if std::fs::read(&file).is_ok_and(|old| old == bytes) {
+            continue;
+        }
+        let _ = std::fs::create_dir_all(file.parent().unwrap());
+        let _ = std::fs::write(&file, bytes);
+    }
+}
+
+/// Plays a sound without waiting for it. Silent in tests.
 pub fn play_sound(s: Sound) {
     if cfg!(test) {
         return;
     }
     std::thread::spawn(move || {
-        let file = sound_file(s);
-        #[cfg(target_os = "linux")]
-        if !file.is_file() {
-            let _ = std::fs::create_dir_all(file.parent().unwrap());
-            let _ = std::fs::write(&file, tones(s));
-        }
-        native::play(&file)
+        // Once per start; a second sound waits until the files are complete.
+        static WRITTEN: std::sync::Once = std::sync::Once::new();
+        WRITTEN.call_once(write_sounds);
+        native::play(&sound_file(s))
     });
 }
 
@@ -483,12 +482,9 @@ mod tests {
     }
 
     #[test]
-    fn every_sound_exists() {
-        for s in [Sound::Move, Sound::Capture, Sound::Check, Sound::Start, Sound::End, Sound::LowTime] {
-            let f = sound_file(s);
-            // Windows servers come without the media files.
-            assert!(f.is_file() || !cfg!(target_os = "macos"), "{}", f.display());
-            let wav = tones(s);
+    fn every_sound_is_a_wav_file() {
+        for s in SOUNDS {
+            let wav = sound_bytes(s);
             assert_eq!(&wav[..4], b"RIFF");
             assert_eq!(u32::from_le_bytes(wav[4..8].try_into().unwrap()) as usize, wav.len() - 8);
             assert!(wav.len() > 5_000);

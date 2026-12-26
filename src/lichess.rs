@@ -7,7 +7,7 @@ use crate::games::{self, Source};
 use serde::Deserialize;
 use serde_json::Value;
 use shakmaty::Color;
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -352,9 +352,7 @@ pub fn fetch_recent_games(
 
 fn random_token(bytes: usize) -> Result<String, String> {
     let mut buf = vec![0u8; bytes];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut buf))
-        .map_err(|e| format!("Could not create a sign-in code: {e}"))?;
+    getrandom::fill(&mut buf).map_err(|e| format!("Could not create a sign-in code: {e}"))?;
     Ok(b64url(&buf))
 }
 

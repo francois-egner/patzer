@@ -303,7 +303,8 @@ impl ChessApp {
                 },
             )))
             .child(add)
-            .child(paste);
+            .child(paste)
+            .child(button("op-gaps", "Find gaps", false).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| t.gaps_find(color, cx))));
         const SHOWN: usize = 100;
         let mut list = card().flex().flex_col().px(u(16.));
         for (i, l) in lines.iter().take(SHOWN).enumerate() {
@@ -351,7 +352,7 @@ impl ChessApp {
         }
         let more = (lines.len() > SHOWN)
             .then(|| div().text_size(u(12.)).text_color(rgb(th().muted)).child(format!("And {} more lines.", lines.len() - SHOWN)));
-        col.child(actions).children(note).child(list).children(more)
+        col.child(actions).children(note).children(self.gaps_card(color, cx)).child(list).children(more)
     }
 
     pub(super) fn render_drill(&mut self, sq: f32, cx: &mut Context<Self>) -> gpui::Div {
