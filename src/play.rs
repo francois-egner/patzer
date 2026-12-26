@@ -269,6 +269,14 @@ impl LiveGame {
     /// Show a move right away, before Lichess confirms it.
     pub fn play_local(&mut self, m: Move) {
         let pos = self.position().clone();
+        // Charge the mover's thinking time now, so the clocks don't jump until the server answers.
+        let now = Instant::now();
+        let left = self.time_left(pos.turn(), now);
+        match pos.turn() {
+            Color::White => self.wtime_ms = left,
+            Color::Black => self.btime_ms = left,
+        }
+        self.clock_at = now;
         self.sans.push(SanPlus::from_move(pos.clone(), m).to_string());
         let mut next = pos;
         next.play_unchecked(m);

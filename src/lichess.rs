@@ -96,10 +96,22 @@ pub(crate) fn post(token: &str, path: &str, form: &[(&str, &str)]) -> Result<Val
 pub(crate) fn read_stream(
     resp: ureq::Response,
     stop: &AtomicBool,
+    on_line: impl FnMut(Value) -> bool,
+) -> Result<(), String> {
+    read_stream_within(resp, stop, None, on_line)
+}
+
+/// Like `read_stream`, for streams that send keep-alive lines: after `idle` without a byte
+/// the connection counts as lost (a sleeping Mac or a changed network leaves no error).
+pub(crate) fn read_stream_within(
+    resp: ureq::Response,
+    stop: &AtomicBool,
+    idle: Option<Duration>,
     mut on_line: impl FnMut(Value) -> bool,
 ) -> Result<(), String> {
     let mut reader = BufReader::new(resp.into_reader());
     let mut buf = Vec::new();
+    let mut heard = std::time::Instant::now();
     loop {
         if stop.load(Ordering::Relaxed) {
             return Ok(());
@@ -107,6 +119,7 @@ pub(crate) fn read_stream(
         match reader.read_until(b'\n', &mut buf) {
             Ok(0) => return Ok(()),
             Ok(_) => {
+                heard = std::time::Instant::now();
                 if buf.ends_with(b"\n") {
                     let line = String::from_utf8_lossy(&buf).trim().to_string();
                     buf.clear();
@@ -120,7 +133,11 @@ pub(crate) fn read_stream(
                     }
                 }
             }
-            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => continue,
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                if idle.is_some_and(|d| heard.elapsed() > d) {
+                    return Err("Lost the connection to Lichess.".into());
+                }
+            }
             Err(e) => return Err(format!("Lost the connection to Lichess: {e}")),
         }
     }

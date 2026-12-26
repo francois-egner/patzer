@@ -5,7 +5,7 @@
 //! parts of the Board API they don't cover.
 
 use crate::lichess::{
-    self, Event, GameFull, GameState, HOST, bearer, error_text, post, read_stream, s, stream_agent,
+    self, Event, GameFull, GameState, HOST, bearer, error_text, post, read_stream, read_stream_within, s, stream_agent,
 };
 use serde_json::Value;
 use shakmaty::Color;
@@ -141,7 +141,7 @@ pub fn stream_game(token: &str, id: &str, stop: &AtomicBool, mut on_msg: impl Fn
     let resp = bearer(stream_agent().get(&format!("{HOST}/api/board/game/stream/{id}")), token)
         .call()
         .map_err(error_text)?;
-    read_stream(resp, stop, |v| {
+    read_stream_within(resp, stop, Some(IDLE), |v| {
         if let Some(m) = parse_play_msg(&v) {
             on_msg(m);
         }
@@ -213,16 +213,29 @@ pub fn widen_event(v: &Value, ev: Event) -> Event {
 }
 
 /// Listen for game starts and challenges until `stop` is set. Reconnects after drops.
-pub fn stream_events(token: &str, me: &str, stop: &AtomicBool, mut on_event: impl FnMut(Result<Event, String>)) {
+/// The board streams send a keep-alive about every 7 seconds.
+const IDLE: Duration = Duration::from_secs(30);
+
+/// `on_connect` is called each time the connection stands.
+pub fn stream_events(
+    token: &str,
+    me: &str,
+    stop: &AtomicBool,
+    mut on_connect: impl FnMut(),
+    mut on_event: impl FnMut(Result<Event, String>),
+) {
     while !stop.load(Ordering::Relaxed) {
         let resp = bearer(stream_agent().get(&format!("{HOST}/api/stream/event")), token).call();
         let result = match resp {
-            Ok(r) => read_stream(r, stop, |v| {
-                if let Some(e) = lichess::parse_event(&v, me) {
-                    on_event(Ok(widen_event(&v, e)));
-                }
-                true
-            }),
+            Ok(r) => {
+                on_connect();
+                read_stream_within(r, stop, Some(IDLE), |v| {
+                    if let Some(e) = lichess::parse_event(&v, me) {
+                        on_event(Ok(widen_event(&v, e)));
+                    }
+                    true
+                })
+            }
             Err(e) => Err(error_text(e)),
         };
         if let Err(e) = result {

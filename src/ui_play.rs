@@ -37,7 +37,11 @@ const CHAT_MAX: usize = 140;
 enum Incoming {
     Event(Result<Event, String>),
     Game { id: String, msg: PlayMsg },
-    GameStreamEnded { id: String, error: Option<String> },
+    /// `serial` tells which connection ended: a replaced one is ignored.
+    GameStreamEnded { id: String, serial: u64, error: Option<String> },
+    /// The event stream stands.
+    EventsConnected,
+    MoveFailed { id: String, error: String },
     ChatHistory { id: String, lines: Vec<ChatLine> },
     Playing(Result<Vec<Ongoing>, String>),
     /// A seek or friend challenge finished waiting. `generation` tells which wait it belonged to.
@@ -66,6 +70,8 @@ struct Live {
     id: String,
     game: Option<LiveGame>,
     stop: Arc<AtomicBool>,
+    /// Number of the connection that follows the game now.
+    serial: u64,
     /// The action waiting for a confirmation ("resign", "abort", "draw/yes").
     confirm: Option<&'static str>,
     /// We offered a draw and Lichess has not answered yet.
@@ -103,6 +109,9 @@ pub(super) struct PlayState {
     rx: Receiver<Incoming>,
     poller: bool,
     generation: u64,
+    serial: u64,
+    /// Games already running when the current wait began.
+    before_wait: Vec<String>,
 }
 
 impl PlayState {
@@ -124,6 +133,8 @@ impl PlayState {
             rx,
             poller: false,
             generation: 0,
+            serial: 0,
+            before_wait: Vec::new(),
         }
     }
 
@@ -222,6 +233,7 @@ impl ChessApp {
         self.screen = Screen::Play;
         self.play.error = None;
         self.ensure_play_running(cx);
+
         if !matches!(self.play.phase, Phase::Live(_)) {
             self.refresh_games();
         }
@@ -288,9 +300,18 @@ impl ChessApp {
             self.play.events_stop = Some(stop.clone());
             let (token, me, tx) = (self.token_str(), self.cfg.lichess_username.clone(), self.play.tx.clone());
             std::thread::spawn(move || {
-                li_play::stream_events(&token, &me, &stop, |e| {
-                    let _ = tx.send(Incoming::Event(e));
-                });
+                let tx2 = tx.clone();
+                li_play::stream_events(
+                    &token,
+                    &me,
+                    &stop,
+                    move || {
+                        let _ = tx2.send(Incoming::EventsConnected);
+                    },
+                    |e| {
+                        let _ = tx.send(Incoming::Event(e));
+                    },
+                );
             });
         }
         if !self.play.poller {
@@ -332,26 +353,44 @@ impl ChessApp {
     fn handle_incoming(&mut self, msg: Incoming, cx: &mut Context<Self>) {
         let p = &mut self.play;
         match msg {
+            Incoming::EventsConnected => {
+                if matches!(p.phase, Phase::Lobby) {
+                    p.info = None;
+                }
+            }
+            Incoming::MoveFailed { id, error } => {
+                if p.live_id() == Some(id.as_str()) {
+                    // The board shows a move Lichess does not have: ask for the real position.
+                    if let Phase::Live(l) = &mut p.phase {
+                        l.error = Some(error);
+                    }
+                    self.follow_game(Duration::ZERO);
+                }
+            }
             Incoming::Event(Ok(ev)) => match ev {
                 Event::GameStart(gs) => {
                     if p.live_id() == Some(gs.id.as_str()) {
                         return;
                     }
-                    let known = p.games.iter().any(|g| g.id == gs.id);
+                    let listed = p.games.iter().any(|g| g.id == gs.id);
                     let waiting = matches!(p.phase, Phase::Waiting { .. });
+                    // While waiting, the games list may show the new game before this event does.
+                    let known = if waiting { p.before_wait.contains(&gs.id) } else { listed };
+                    // A real-time game in progress (after a restart) is picked up from the lobby.
+                    let running = !gs.speed.to_lowercase().contains("correspondence")
+                        && matches!(p.phase, Phase::Lobby);
                     // A finished game or a correspondence game makes way for a new game.
                     // A tournament pairing opens the board by itself, as on lichess.org.
                     let tournament = matches!(gs.source.as_str(), "arena" | "swiss");
                     let free = waiting
                         || (tournament && matches!(p.phase, Phase::Lobby))
                         || matches!(&p.phase, Phase::Live(l) if l.game.as_ref().is_some_and(|g| g.is_over() || g.is_correspondence()));
-                    if gs.playable && free && !known {
+                    if gs.playable && ((free && !known) || running) {
                         self.open_live(gs.id.clone(), cx);
-                        if tournament && !matches!(self.screen, Screen::Analyzing { .. }) {
-                            self.board.reset();
-                            self.screen = Screen::Play;
+                        if waiting || tournament || running {
+                            self.enter_live_screen();
                         }
-                    } else if !known {
+                    } else if !listed {
                         p.games.push(Ongoing {
                             id: gs.id,
                             opponent: gs.opponent,
@@ -395,6 +434,11 @@ impl ChessApp {
             }
             Incoming::Game { id, msg } => {
                 p.info = None;
+                if let (Phase::Live(l), PlayMsg::Full(..)) = (&mut p.phase, &msg) {
+                    if l.id == id {
+                        l.error = None;
+                    }
+                }
                 let me = self.cfg.lichess_username.clone();
                 let mut sound = None;
                 let mut try_premove = false;
@@ -489,15 +533,15 @@ impl ChessApp {
                     Err(e) => p.games_error = Some(e),
                 }
             }
-            Incoming::GameStreamEnded { id, error } => {
+            Incoming::GameStreamEnded { id, serial, error } => {
                 if let Phase::Live(l) = &mut p.phase {
-                    if l.id == id && !l.stop.load(Ordering::Relaxed) {
-                        if let Some(e) = error {
-                            l.error = Some(e);
-                        } else if l.game.as_ref().is_some_and(|g| !g.is_over()) {
-                            // The stream closed early: follow the game again.
-                            let id = l.id.clone();
-                            self.open_live(id, cx);
+                    if l.id == id && l.serial == serial && l.game.as_ref().is_none_or(|g| !g.is_over()) {
+                        if error.as_ref().is_some_and(|e| e.contains("expired")) {
+                            l.error = error;
+                        } else {
+                            // Dropped or closed early: follow the game again, keeping chat and premove.
+                            l.error = error;
+                            self.follow_game(Duration::from_secs(3));
                         }
                     }
                 }
@@ -539,7 +583,10 @@ impl ChessApp {
                     return;
                 }
                 match result {
-                    Ok(id) => self.open_live(id, cx),
+                    Ok(id) => {
+                        self.open_live(id, cx);
+                        self.enter_live_screen();
+                    }
                     Err(e) => {
                         p.phase = Phase::Lobby;
                         p.error = Some(e);
@@ -572,11 +619,11 @@ impl ChessApp {
     fn open_live(&mut self, id: String, _cx: &mut Context<Self>) {
         self.play.stop_phase();
         self.board.reset();
-        let stop = Arc::new(AtomicBool::new(false));
         self.play.phase = Phase::Live(Box::new(Live {
             id: id.clone(),
             game: None,
-            stop: stop.clone(),
+            stop: Arc::new(AtomicBool::new(false)),
+            serial: 0,
             confirm: None,
             offered_draw: false,
             error: None,
@@ -600,14 +647,38 @@ impl ChessApp {
                 }
             });
         }
+        self.follow_game(Duration::ZERO);
+    }
+
+    /// (Re)connect to the game on the board, after `delay`.
+    fn follow_game(&mut self, delay: Duration) {
+        let (token, tx) = (self.token_str(), self.play.tx.clone());
+        self.play.serial += 1;
+        let serial = self.play.serial;
+        let Phase::Live(l) = &mut self.play.phase else { return };
+        l.stop.store(true, Ordering::Relaxed);
+        l.stop = Arc::new(AtomicBool::new(false));
+        l.serial = serial;
+        let (id, stop) = (l.id.clone(), l.stop.clone());
         std::thread::spawn(move || {
+            std::thread::sleep(delay);
+            if stop.load(Ordering::Relaxed) {
+                return;
+            }
             let tx2 = tx.clone();
             let gid = id.clone();
             let result = li_play::stream_game(&token, &id, &stop, |msg| {
                 let _ = tx2.send(Incoming::Game { id: gid.clone(), msg });
             });
-            let _ = tx.send(Incoming::GameStreamEnded { id, error: result.err() });
+            let _ = tx.send(Incoming::GameStreamEnded { id, serial, error: result.err() });
         });
+    }
+
+    /// A live game takes over the window: no engine may run beside it.
+    fn enter_live_screen(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+        self.board.reset();
+        self.screen = Screen::Play;
     }
 
     // ----- lobby actions -------------------------------------------------
@@ -620,6 +691,10 @@ impl ChessApp {
             self.play.settings.time = 0;
         }
         self.save_play_settings();
+        // A finished game makes way for the challenge form.
+        if matches!(&self.play.phase, Phase::Live(l) if l.game.as_ref().is_some_and(|g| g.is_over())) {
+            self.back_to_lobby();
+        }
         self.open_play(cx);
     }
 
@@ -677,6 +752,7 @@ impl ChessApp {
         self.play.error = None;
         self.play.notice = None;
         self.play.generation += 1;
+        self.play.before_wait = self.play.games.iter().map(|g| g.id.clone()).collect();
         let generation = self.play.generation;
         let stop = Arc::new(AtomicBool::new(false));
         let (token, tx) = (self.token_str(), self.play.tx.clone());
@@ -787,16 +863,21 @@ impl ChessApp {
         if accept {
             self.play.stop_phase();
             self.play.generation += 1;
+            self.play.before_wait = self.play.games.iter().map(|g| g.id.clone()).collect();
             self.play.phase = Phase::Waiting {
                 text: "Starting the game…".into(),
                 stop: Arc::new(AtomicBool::new(false)),
                 challenge_id: None,
             };
         }
-        let (token, tx) = (self.token_str(), self.play.tx.clone());
+        let (token, tx, generation) = (self.token_str(), self.play.tx.clone(), self.play.generation);
         std::thread::spawn(move || {
             if let Err(e) = lichess::challenge_action(&token, &id, if accept { "accept" } else { "decline" }) {
-                let _ = tx.send(Incoming::ActionFailed(e));
+                let _ = tx.send(if accept {
+                    Incoming::WaitDone { generation, result: Err(e) }
+                } else {
+                    Incoming::ActionFailed(e)
+                });
             }
         });
         cx.notify();
@@ -809,7 +890,11 @@ impl ChessApp {
         let (token, tx, id) = (self.token_str(), self.play.tx.clone(), l.id.clone());
         std::thread::spawn(move || {
             if let Err(e) = lichess::board_action(&token, &id, &action) {
-                let _ = tx.send(Incoming::ActionFailed(e));
+                let _ = tx.send(if action.starts_with("move/") {
+                    Incoming::MoveFailed { id, error: e }
+                } else {
+                    Incoming::ActionFailed(e)
+                });
             }
         });
     }
