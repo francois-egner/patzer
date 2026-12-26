@@ -384,6 +384,8 @@ struct ReviewState {
 }
 
 pub struct ChessApp {
+    /// Pending write of a new window size; replaced while the window is still changing.
+    window_save: Option<gpui::Task<()>>,
     focus: FocusHandle,
     screen: Screen,
     cfg: storage::Config,
@@ -422,9 +424,30 @@ pub struct ChessApp {
 }
 
 impl ChessApp {
+    fn remember_window_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // In full screen, keep the size the window returns to.
+        let size = match window.window_bounds() {
+            gpui::WindowBounds::Fullscreen(restore) => restore.size,
+            _ => window.bounds().size,
+        };
+        let size = (f32::from(size.width), f32::from(size.height));
+        if self.cfg.window == Some(size) {
+            self.window_save = None;
+            return;
+        }
+        self.window_save = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(400)).await;
+            let _ = this.update(cx, |t, _| {
+                t.cfg.window = Some(size);
+                storage::save_config(&t.cfg);
+            });
+        }));
+    }
+
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        cx.observe_window_bounds(window, |t, window, cx| t.remember_window_size(window, cx)).detach();
         let mut cfg = storage::load_config();
         storage::migrate_sign_in(&mut cfg);
         let token = if cfg.is_connected(&cfg.lichess_username) { storage::load_token(&cfg.lichess_username) } else { None };
@@ -436,6 +459,7 @@ impl ChessApp {
         shell::init_skins(&cfg.look);
         let board = BoardUi::new(&cfg.look);
         let mut app = ChessApp {
+            window_save: None,
             focus,
             screen,
             cfg,
@@ -1707,16 +1731,23 @@ impl Render for ChessApp {
     }
 }
 
+/// The window to open: the size it was last left at, else one in proportion to the screen.
+/// Neither is ever larger than the screen.
+fn window_size(saved: Option<(f32, f32)>, screen: Option<(f32, f32)>) -> (f32, f32) {
+    let (sw, sh) = screen.unwrap_or((DESIGN_W, DESIGN_H));
+    let (w, h) = saved.unwrap_or_else(|| {
+        let h = (sh * 0.78).min(sw * 0.92 * DESIGN_H / DESIGN_W);
+        (h * DESIGN_W / DESIGN_H, h)
+    });
+    (w.min(sw).round(), h.min(sh).round())
+}
+
 pub fn open_main_window(cx: &mut App) {
     load_fonts(cx);
     crate::skins::set_svg_renderer(cx.svg_renderer());
-    // A quarter bigger than the design size, or what fits on a smaller screen.
-    let mut k = 1.25_f32;
-    if let Some(d) = cx.primary_display() {
-        let screen = d.bounds().size;
-        k = k.min(f32::from(screen.width) * 0.92 / DESIGN_W).min(f32::from(screen.height) * 0.92 / DESIGN_H);
-    }
-    let bounds = Bounds::centered(None, size(px(DESIGN_W * k), px(DESIGN_H * k)), cx);
+    let screen = cx.primary_display().map(|d| d.bounds().size).map(|s| (f32::from(s.width), f32::from(s.height)));
+    let (w, h) = window_size(storage::load_config().window, screen);
+    let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
     cx.open_window(
         gpui::WindowOptions {
             window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
@@ -1732,6 +1763,25 @@ pub fn open_main_window(cx: &mut App) {
     )
     .detach_and_log_err(cx);
     cx.activate(true);
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+
+    #[test]
+    fn the_window_scales_with_the_screen_and_remembers_its_size() {
+        // Ultrawide: a good three quarters of the height, in the design's shape.
+        assert_eq!(window_size(None, Some((3440.0, 1440.0))), (1697.0, 1123.0));
+        // Laptop.
+        assert_eq!(window_size(None, Some((1440.0, 900.0))), (1061.0, 702.0));
+        // Narrow screen: the width is the limit.
+        let (w, h) = window_size(None, Some((1000.0, 1600.0)));
+        assert!(w <= 920.0 && h < 1600.0 * 0.78);
+        // A saved size wins, but shrinks to a smaller screen.
+        assert_eq!(window_size(Some((2000.0, 1200.0)), Some((3440.0, 1440.0))), (2000.0, 1200.0));
+        assert_eq!(window_size(Some((2000.0, 1200.0)), Some((1440.0, 900.0))), (1440.0, 900.0));
+    }
 }
 
 #[cfg(test)]

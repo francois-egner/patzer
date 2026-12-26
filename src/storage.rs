@@ -55,6 +55,8 @@ pub struct Config {
     pub tab: Source,
     pub play: PlaySettings,
     pub look: Look,
+    /// Width and height the window was last left at.
+    pub window: Option<(f32, f32)>,
     /// Small settings of the newer screens, by key (e.g. "puzzle.rated" = "false").
     #[serde(default)]
     pub prefs: std::collections::BTreeMap<String, String>,
