@@ -326,6 +326,13 @@ impl ChessApp {
     pub(super) fn open_learn(&mut self, cx: &mut Context<Self>) {
         self.board.reset();
         self.screen = Screen::Learn;
+        // The clock of a round stops with the screen: a round left running is discarded.
+        for page in [Page::Coords, Page::Colours] {
+            let running = if page == Page::Coords { self.learn.coord.round.running } else { self.learn.colour.round.running };
+            if running {
+                self.round_stop(page);
+            }
+        }
         if !self.learn.loaded {
             self.learn.loaded = true;
             let c = &mut self.learn.coord;
@@ -462,9 +469,11 @@ impl ChessApp {
         round.running = false;
         round.last = None;
         round.started = None;
+        self.learn.coord.typed.clear();
     }
 
     fn round_end(&mut self, page: Page) {
+        self.learn.coord.typed.clear();
         let key = if page == Page::Coords { self.coord_key() } else { "learn.best.colour".to_string() };
         let recent_key = format!("{key}.recent");
         let round = if page == Page::Coords { &mut self.learn.coord.round } else { &mut self.learn.colour.round };

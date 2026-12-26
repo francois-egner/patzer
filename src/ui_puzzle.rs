@@ -82,6 +82,12 @@ pub(super) struct PuzzleUi {
     error: Option<String>,
     angle: String,
     mode: Mode,
+    /// The mode the puzzle on the board was opened in: a newer request may change `mode`
+    /// and then fail, and the result must still be counted for what is shown.
+    shown_mode: Mode,
+    /// Puzzles that had a hint, and puzzles already counted: opening one again changes neither.
+    hinted_ids: std::collections::HashSet<String>,
+    counted_ids: std::collections::HashSet<String>,
     /// Whether the result of this puzzle was counted already.
     counted: bool,
     solved: u32,
@@ -156,6 +162,9 @@ impl PuzzleUi {
             daily: None,
             daily_game: None,
             daily_asked: false,
+            shown_mode: Mode::Normal,
+            hinted_ids: Default::default(),
+            counted_ids: Default::default(),
             tab: Tab::Train,
             picker: false,
             queue: Vec::new(),
@@ -263,6 +272,13 @@ impl ChessApp {
         cx.notify();
     }
 
+    /// Ask for today's puzzle again when it has not arrived (offline at first).
+    pub(super) fn retry_daily(&mut self) {
+        if self.puzzles.daily.is_none() {
+            self.puzzles.daily_asked = false;
+        }
+    }
+
     /// Fetches today's puzzle for the Home screen (once).
     pub(super) fn ensure_daily(&mut self, cx: &mut Context<Self>) {
         if self.puzzles.daily_asked {
@@ -284,6 +300,7 @@ impl ChessApp {
         self.puzzles.loading = true;
         self.puzzles.error = None;
         self.puzzles.generation += 1;
+        self.puzzles.view = None;
         let generation = self.puzzles.generation;
         let token = self.token.clone();
         if daily {
@@ -389,6 +406,7 @@ impl ChessApp {
         self.puzzles.loading = true;
         self.puzzles.error = None;
         self.puzzles.generation += 1;
+        self.puzzles.view = None;
         let generation = self.puzzles.generation;
         let token = self.token.clone();
         self.in_account(cx, move || li_puzzle::by_id(&id, token.as_deref()), move |t, r, cx| t.puzzle_arrived(generation, r, cx));
@@ -417,12 +435,15 @@ impl ChessApp {
                 // Show the position before the opponent's move, then play it in.
                 pz.view = Some((st.before.clone(), None));
                 pz.state = Some(st);
+                pz.shown_mode = pz.mode.clone();
+                let hinted = pz.hinted_ids.contains(&p.id);
+                let counted = matches!(pz.mode, Mode::Normal) && pz.counted_ids.contains(&p.id);
                 pz.puzzle = Some(p);
                 pz.game = game;
                 pz.feedback = Feedback::Start;
                 pz.hint = false;
-                pz.hinted = false;
-                pz.counted = false;
+                pz.hinted = hinted;
+                pz.counted = counted;
                 pz.note = None;
                 self.board.reset();
                 self.puzzle_later(550, cx, |t, _| t.puzzles.view = None);
@@ -476,6 +497,7 @@ impl ChessApp {
         let pz = &mut self.puzzles;
         let (Some(st), Some(p), false) = (pz.state.as_ref(), pz.puzzle.as_ref(), pz.counted) else { return };
         pz.counted = true;
+        pz.counted_ids.insert(p.id.clone());
         let win = !st.failed;
         if win {
             pz.solved += 1;
@@ -485,7 +507,7 @@ impl ChessApp {
             pz.streak = 0;
         }
         pz.last_diff = None;
-        let (angle, rated) = match &pz.mode {
+        let (angle, rated) = match &pz.shown_mode {
             Mode::Normal => (pz.angle.clone(), rated_switch && !pz.hinted),
             // Played before: Lichess only records the new result, never rates it again.
             Mode::Again => ("mix".to_string(), false),
@@ -519,8 +541,11 @@ impl ChessApp {
     }
 
     fn puzzle_hint(&mut self, cx: &mut Context<Self>) {
-        if self.puzzles.state.is_some() {
+        if self.puzzles.state.is_some() && !self.puzzles.loading {
             // As on lichess.org, a hint makes this puzzle count unrated.
+            if let Some(p) = &self.puzzles.puzzle {
+                self.puzzles.hinted_ids.insert(p.id.clone());
+            }
             self.puzzles.hinted = true;
             self.puzzles.hint = true;
         }
@@ -528,7 +553,7 @@ impl ChessApp {
     }
 
     fn show_solution(&mut self, cx: &mut Context<Self>) {
-        if self.puzzles.state.as_ref().is_none_or(|s| s.is_solved()) {
+        if self.puzzles.loading || self.puzzles.state.as_ref().is_none_or(|s| s.is_solved()) {
             return;
         }
         self.puzzles.feedback = Feedback::Shown;
@@ -639,8 +664,13 @@ impl ChessApp {
         let Some(token) = self.token.clone() else { return };
         self.puzzles.retry_loading = true;
         self.puzzles.retry_note = None;
+        let asked_at = self.puzzles.generation;
         self.in_account(cx, move || li_puzzle::replay(&token, days, &theme), move |t, r, cx| {
             t.puzzles.retry_loading = false;
+            // Another puzzle was picked meanwhile: leave it on the board.
+            if t.puzzles.generation != asked_at {
+                return;
+            }
             match r {
                 Ok(Some(rp)) => {
                     t.puzzles.mode = Mode::Retry {

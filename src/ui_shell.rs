@@ -525,7 +525,10 @@ impl ChessApp {
                 }
                 t.board.reset();
                 match screen {
-                    Icon::Home => t.screen = Screen::Home,
+                    Icon::Home => {
+                        t.retry_daily();
+                        t.screen = Screen::Home;
+                    }
                     Icon::Games => t.screen = Screen::Games,
                     Icon::Review => {
                         // Without an open review, pick a game first.

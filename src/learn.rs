@@ -517,8 +517,13 @@ pub fn judge(goal: Goal, start: &Chess, pos: &Chess, me: Color, my_moves: u32, e
                 // The pawn promoted and the queen survived the reply, or the defender had to give
                 // everything up for it.
                 let bare_king = pos.board().by_color(them).count() == 1;
-                return if count(pos, me, Role::Queen) > count(start, me, Role::Queen) || bare_king {
+                let kept = [Role::Queen, Role::Rook].iter().any(|r| count(pos, me, *r) > count(start, me, *r));
+                // The new piece can be traded for a rook and still leave a won ending: play on.
+                let winning = matches!(my_eval, Some(Eval::Cp(c)) if c >= 150) || matches!(my_eval, Some(Eval::Mate(n)) if n > 0);
+                return if kept || bare_king {
                     Some(Outcome::Success)
+                } else if winning {
+                    None
                 } else {
                     fail("The pawn is gone: it's a draw now.")
                 };
@@ -537,7 +542,8 @@ pub fn judge(goal: Goal, start: &Chess, pos: &Chess, me: Color, my_moves: u32, e
             if count(pos, them, Role::Pawn) == 0 && count(pos, them, Role::Queen) == count(start, them, Role::Queen) {
                 return Some(Outcome::Success);
             }
-            if count(pos, them, Role::Queen) > count(start, them, Role::Queen) {
+            // A new queen only counts once it has survived the reply.
+            if pos.turn() == them && count(pos, them, Role::Queen) > count(start, them, Role::Queen) {
                 return fail("The pawn promoted.");
             }
             None
@@ -546,7 +552,7 @@ pub fn judge(goal: Goal, start: &Chess, pos: &Chess, me: Color, my_moves: u32, e
             if pos.is_stalemate() || pos.is_insufficient_material() {
                 return Some(Outcome::Success);
             }
-            if count(pos, them, Role::Queen) > count(start, them, Role::Queen) {
+            if pos.turn() == them && count(pos, them, Role::Queen) > count(start, them, Role::Queen) {
                 return fail("The pawn promoted.");
             }
             if let Some(e) = my_eval {
