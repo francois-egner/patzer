@@ -869,7 +869,7 @@ mod tests {
         assert_eq!(board_id(), "walnut");
         assert_eq!(pieces_id(), "pixel");
         assert_eq!(k.id, "walnut+pixel");
-        assert!(matches!(k.art, Art::Pixel { .. }));
+        assert!(matches!(&k.art, Art::Painted(id) if id == "pixel"));
         // Picking the whole skin again drops the mix.
         set_current("night");
         set_pieces("");
