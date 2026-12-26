@@ -1,0 +1,50 @@
+# Tests and builds the app for every change going into the publish branch.
+name: Build
+
+on:
+  push:
+    branches: [publish]
+  pull_request:
+    branches: [publish]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Test and bundle (Apple silicon)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust and Stockfish
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          brew install stockfish
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            /private/tmp/chess-review-build
+          key: build-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: build-${{ runner.os }}-
+      - name: Test
+        run: cargo test --locked
+      - name: Bundle the app
+        run: |
+          ./scripts/bundle.sh
+          ditto -c -k --keepParent "dist/Chess Review.app" dist/Chess-Review-macos-arm64.zip
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: Chess-Review-macos-arm64
+          path: dist/Chess-Review-macos-arm64.zip
+          if-no-files-found: error

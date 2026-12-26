@@ -161,6 +161,10 @@ cargo run
 
 `dev.sh` uses its own data folder (`ChessAnalyzer-dev`), so sign in to Lichess once there if you need it.
 
+## Builds on GitHub
+
+Changes reach the `publish` branch by pull request. GitHub Actions tests each one and, after the merge, builds `Chess-Review-macos-arm64.zip` (download it from the run under **Actions**). That build is not notarized: on another Mac, right-click the app and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
+
 ## Publish
 
 `./scripts/release.sh` builds `dist/Chess-Review-<version>.dmg`, signed and notarized by Apple, so other Macs open it without a warning. The version comes from `Cargo.toml`.
