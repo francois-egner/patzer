@@ -124,6 +124,8 @@ pub(super) struct ExploreUi {
     studies: Option<Result<Vec<StudyMeta>, String>>,
     studies_for: String,
     studies_loading: bool,
+    /// Increases with every study request, so a late answer can't replace a newer one.
+    study_gen: u32,
     study: Option<OpenStudy>,
     study_loading: bool,
     importing: bool,
@@ -163,6 +165,7 @@ impl ExploreUi {
             studies: None,
             studies_for: String::new(),
             studies_loading: false,
+            study_gen: 0,
             study: None,
             study_loading: false,
             importing: false,
@@ -533,7 +536,10 @@ impl ChessApp {
             let f = fen.clone();
             self.in_background(cx, move || lx::fetch_cloud_eval(&f, 2), move |t, r, _| {
                 t.explore.loading.remove(&format!("cloud|{fen}"));
-                t.explore.cloud.insert(fen, r.ok().flatten());
+                // A failed request is asked again later; only a real answer is kept.
+                if let Ok(c) = r {
+                    t.explore.cloud.insert(fen, c);
+                }
             });
         }
         if self.explore.tab != Tab::Explorer || over {
@@ -614,6 +620,9 @@ impl ChessApp {
     fn ex_load_pgn_text(&mut self, text: &str, source: Option<String>, cx: &mut Context<Self>) -> Result<(), String> {
         let first = lx::split_pgn_games(text).into_iter().next().unwrap_or_default();
         let tree = lx::parse_pgn_tree(&first)?;
+        if tree.nodes.len() == 1 && tree.headers.is_empty() && tree.nodes[0].comment.is_empty() {
+            return Err("No moves found in that text.".into());
+        }
         self.ex_load_tree(tree, source, false, cx);
         Ok(())
     }
@@ -725,7 +734,10 @@ impl ChessApp {
     fn ex_find_studies(&mut self, cx: &mut Context<Self>) {
         let text = self.explore.study_text.trim().to_string();
         self.explore.field = None;
-        if let Some(id) = lx::study_id_from(&text).filter(|_| text.contains("study/") || text.chars().any(|c| c.is_ascii_uppercase())) {
+        // Only a link is a study: an 8-letter username looks like a study id.
+        self.explore.study_gen += 1;
+        self.explore.study_loading = false;
+        if let Some(id) = lx::study_id_from(&text).filter(|_| text.contains("study/")) {
             self.ex_open_study(id, String::new(), cx);
             return;
         }
@@ -739,7 +751,11 @@ impl ChessApp {
         self.explore.studies_loading = true;
         self.explore.study = None;
         let token = self.token.clone().filter(|_| user.eq_ignore_ascii_case(&self.cfg.lichess_username));
-        self.in_account(cx, move || lx::list_studies(&user, token.as_deref()), |t, r, _| {
+        let who = user.clone();
+        self.in_account(cx, move || lx::list_studies(&user, token.as_deref()), move |t, r, _| {
+            if t.explore.studies_for != who {
+                return;
+            }
             t.explore.studies_loading = false;
             t.explore.studies = Some(r);
         });
@@ -749,7 +765,12 @@ impl ChessApp {
     fn ex_open_study(&mut self, id: String, name: String, cx: &mut Context<Self>) {
         self.explore.study_loading = true;
         let token = self.token.clone();
+        self.explore.study_gen += 1;
+        let gen_ = self.explore.study_gen;
         self.in_account(cx, move || lx::study_pgn(&id, token.as_deref()).map(|p| (id, p)), move |t, r, cx| {
+            if t.explore.study_gen != gen_ {
+                return;
+            }
             t.explore.study_loading = false;
             match r {
                 Ok((id, pgn)) => {
@@ -802,6 +823,7 @@ impl ChessApp {
         }
         self.explore.importing = true;
         let (id, name) = (st.id.clone(), st.name.clone());
+        let sid = id.clone();
         let pgn = lx::write_pgn(&self.explore.tree);
         let chapter = match (self.explore.tree.header("White"), self.explore.tree.header("Black")) {
             (Some(w), Some(b)) if w != "?" && b != "?" => format!("{w} - {b}"),
@@ -813,9 +835,8 @@ impl ChessApp {
                 Ok(names) => {
                     let what = names.first().cloned().unwrap_or_else(|| "a new chapter".into());
                     t.ex_set_note(format!("Added \"{what}\" to {name}."), false);
-                    let id = t.explore.study.as_ref().map(|s| s.id.clone());
-                    if let Some(id) = id {
-                        t.ex_reload_study_list(id, name, cx);
+                    if t.explore.study.as_ref().is_some_and(|s| s.id == sid) {
+                        t.ex_reload_study_list(sid, name, cx);
                     }
                 }
                 Err(e) => t.ex_set_note(format!("Could not add the chapter. {e}"), true),
@@ -828,7 +849,9 @@ impl ChessApp {
     fn ex_reload_study_list(&mut self, id: String, name: String, cx: &mut Context<Self>) {
         let token = self.token.clone();
         self.in_account(cx, move || lx::study_pgn(&id, token.as_deref()).map(|p| (id, p)), move |t, r, _| {
-            if let Ok((id, pgn)) = r {
+            if let Ok((id, pgn)) = r
+                && t.explore.study.as_ref().is_some_and(|s| s.id == id)
+            {
                 let chapters = lx::split_pgn_games(&pgn)
                     .into_iter()
                     .enumerate()
@@ -1100,16 +1123,19 @@ impl ChessApp {
         let tabs = shell::seg_box()
             .child(shell::seg_button("ex-tab-moves".into(), "Moves", tab == Tab::Moves).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
                 t.explore.tab = Tab::Moves;
+                t.explore.field = None;
                 t.explore.scrolled_to = None;
                 cx.notify();
             })))
             .child(shell::seg_button("ex-tab-explorer".into(), "Explorer", tab == Tab::Explorer).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
                 t.explore.tab = Tab::Explorer;
+                t.explore.field = None;
                 t.ex_fetch(cx);
                 cx.notify();
             })))
             .child(shell::seg_button("ex-tab-studies".into(), "Studies", tab == Tab::Studies).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
                 t.explore.tab = Tab::Studies;
+                t.explore.field = None;
                 if t.explore.studies.is_none() && !t.explore.studies_loading && t.explore.study.is_none() && !t.cfg.lichess_username.is_empty() {
                     t.explore.study_text = t.cfg.lichess_username.clone();
                     t.ex_find_studies(cx);

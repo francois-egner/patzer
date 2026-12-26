@@ -418,14 +418,24 @@ pub fn split_pgn_games(text: &str) -> Vec<String> {
     let mut games = Vec::new();
     let mut cur = String::new();
     let mut seen_moves = false;
+    // A wrapped comment can put "[%clk …]" at the start of a line.
+    let mut in_comment = false;
     for line in text.lines() {
         let t = line.trim();
-        if t.starts_with('[') && seen_moves {
+        let header = !in_comment && t.starts_with('[');
+        if header && seen_moves {
             games.push(std::mem::take(&mut cur));
             seen_moves = false;
         }
-        if !t.is_empty() && !t.starts_with('[') {
-            seen_moves = true;
+        if !header {
+            seen_moves |= !t.is_empty();
+            for c in t.chars() {
+                match c {
+                    '{' => in_comment = true,
+                    '}' => in_comment = false,
+                    _ => {}
+                }
+            }
         }
         cur.push_str(line);
         cur.push('\n');
@@ -754,6 +764,8 @@ pub fn parse_pgn_tree(pgn: &str) -> Result<Tree, String> {
                 cur = stack.pop().unwrap_or(cur);
                 i += 1;
             }
+            // A stray closing brace.
+            '}' => i += 1,
             c if c.is_whitespace() => i += 1,
             _ => {
                 let start = i;
@@ -773,8 +785,9 @@ pub fn parse_pgn_tree(pgn: &str) -> Result<Tree, String> {
                 if matches!(tok.as_str(), "1-0" | "0-1" | "1/2-1/2" | "*") {
                     continue;
                 }
-                let tok = tok.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
-                if tok.is_empty() {
+                // Drop the move number ("12." / "12...Nf6"), then accept castling written with zeros.
+                let tok = tok.rsplit('.').next().unwrap_or("").replace("0-0-0", "O-O-O").replace("0-0", "O-O");
+                if tok.is_empty() || tok.chars().all(|c| c.is_ascii_digit()) {
                     continue;
                 }
                 let glyph: String = tok.chars().rev().take_while(|c| *c == '!' || *c == '?').collect::<Vec<_>>().into_iter().rev().collect();
@@ -806,9 +819,30 @@ fn write_move(tree: &Tree, id: usize, force_number: bool, out: &mut Vec<String>)
         out.push(num);
     }
     out.push(format!("{}{}", node.san, node.glyph));
-    if !node.comment.is_empty() {
-        out.push(format!("{{ {} }}", node.comment.replace('}', ")")));
+    let comment = comment_with_shapes(node);
+    if !comment.is_empty() {
+        out.push(format!("{{ {comment} }}"));
     }
+}
+
+/// The comment with the drawings in Lichess's `[%csl …]` / `[%cal …]` form.
+fn comment_with_shapes(node: &Node) -> String {
+    let mut out = node.comment.replace('}', ")");
+    for (name, arrows) in [("csl", false), ("cal", true)] {
+        let items: Vec<String> = node
+            .shapes
+            .iter()
+            .filter(|s| s.to.is_some() == arrows)
+            .map(|s| format!("{}{}{}", s.color, s.from, s.to.map(|t| t.to_string()).unwrap_or_default()))
+            .collect();
+        if !items.is_empty() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(&format!("[%{name} {}]", items.join(",")));
+        }
+    }
+    out
 }
 
 /// Writes the moves after `parent` (main continuation, its variations, then onwards).
@@ -846,8 +880,9 @@ pub fn write_pgn(tree: &Tree) -> String {
     }
     out.push('\n');
     let mut toks = Vec::new();
-    if !tree.nodes[0].comment.is_empty() {
-        toks.push(format!("{{ {} }}", tree.nodes[0].comment));
+    let lead = comment_with_shapes(&tree.nodes[0]);
+    if !lead.is_empty() {
+        toks.push(format!("{{ {lead} }}"));
     }
     write_children(tree, 0, true, &mut toks);
     let result = tree.header("Result").unwrap_or("*").to_string();
@@ -966,9 +1001,20 @@ mod tests {
         assert_eq!(t.nodes[t.mainline_at(4)].glyph, "!");
         assert_eq!(t.nodes[t.mainline_at(5)].glyph, "!?");
         let out = write_pgn(&t);
-        assert!(out.contains("1. e4 e5 (1... c5 2. Nf3 (2. c3 d5) 2... d6) 2. Nf3 { Main idea } 2... Nc6! 3. Bb5!? *"), "{out}");
+        assert!(out.contains("1. e4 e5 (1... c5 2. Nf3 (2. c3 d5) 2... d6) 2. Nf3 { Main idea [%csl Ge5] [%cal Gg1f3,Rd8h4] } 2... Nc6! 3. Bb5!? *"), "{out}");
         let again = parse_pgn_tree(&out).unwrap();
         assert_eq!(again.nodes.len(), t.nodes.len());
+        assert_eq!(again.nodes[again.mainline_at(3)].shapes.len(), 3);
+    }
+
+    #[test]
+    fn awkward_pgn() {
+        // A stray brace must not hang the reader.
+        assert_eq!(parse_pgn_tree("1. e4 } e5 *").unwrap().mainline_len(), 2);
+        let castle = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4.0-0 *";
+        assert_eq!(parse_pgn_tree(castle).unwrap().mainline_len(), 7);
+        let wrapped = "[Event \"A\"]\n\n1. e4 {\n[%clk 0:03:00] } e5 *\n\n[Event \"B\"]\n\n1. d4 *\n";
+        assert_eq!(split_pgn_games(wrapped).len(), 2);
     }
 
     #[test]

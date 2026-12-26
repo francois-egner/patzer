@@ -454,7 +454,7 @@ impl ChessApp {
         match result {
             Ok(id) => {
                 skins::reload(&dir);
-                self.import = ImportDraft::default();
+                self.import = ImportDraft { version: self.import.version, ..ImportDraft::default() };
                 self.import.message = Some((true, format!("Saved \"{name}\" and switched to it.")));
                 self.set_skin(id, cx);
             }
@@ -998,7 +998,8 @@ impl ChessApp {
                                         cx.listener(|t, _: &ClickEvent, _, cx| t.save_import(cx)),
                                     ))
                                     .child(button("imp-reset", "Start over", false).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
-                                        t.import = ImportDraft::default();
+                                        // The counter stays: preview pictures are cached by it.
+                                        t.import = ImportDraft { version: t.import.version, ..ImportDraft::default() };
                                         cx.notify()
                                     }))),
                             ),
