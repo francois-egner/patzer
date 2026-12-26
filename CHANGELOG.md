@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.0] - 2026-12-26
+
+### Modified
+- The Mac download is a disk image (`.dmg`) instead of a zip: open it and drag Patzer onto Applications.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

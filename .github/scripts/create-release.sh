@@ -28,7 +28,7 @@ NOTES="$(mktemp)"
 
 ## Download
 
-**Mac** (macOS 12 or newer, Apple silicon): get \`Patzer-$VERSION-macos-arm64.zip\`, unzip it and drag **Patzer** into Applications.
+**Mac** (macOS 12 or newer, Apple silicon): get \`Patzer-$VERSION-macos-arm64.dmg\`, open it and drag **Patzer** onto Applications.
 
 - The app is not notarized by Apple. Right-click it and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
 

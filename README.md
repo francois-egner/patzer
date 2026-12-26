@@ -101,7 +101,7 @@ Reviews need Stockfish, a free chess engine. If it is missing, Patzer shows a ba
 
 You need Apple silicon (M1 or newer) and macOS 12 or later.
 
-1. Download the zip from the [latest release](https://github.com/francois-egner/patzer/releases/latest), open it and drag **Patzer** into Applications.
+1. Download the `.dmg` from the [latest release](https://github.com/francois-egner/patzer/releases/latest), open it and drag **Patzer** onto Applications.
 2. The first time, right-click the app and choose **Open**. If macOS still blocks it, allow it in System Settings → Privacy & Security. The app is not notarized by Apple yet.
 
 ### Windows

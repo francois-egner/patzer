@@ -7,6 +7,7 @@ Patzer is written in Rust with [GPUI](https://www.gpui.rs), the UI framework of 
 ```bash
 brew install stockfish        # once, if not installed
 ./scripts/bundle.sh           # builds dist/Patzer.app
+./scripts/dmg.sh              # packs it into dist/Patzer-<version>-macos-arm64.dmg
 open "dist/Patzer.app"
 ```
 
@@ -53,7 +54,7 @@ cargo run
 
 [`CHANGELOG.md`](../CHANGELOG.md) lists what changed in each version. Its top entry, `Cargo.toml` and `Cargo.lock` must have the same version (check with `.github/scripts/check-version.sh`; `cargo check` updates the lock file).
 
-`publish` is the main branch. GitHub Actions tests every push and pull request to it on macOS, Windows and Linux. After a push it also builds the app, and if the version has no release yet, it creates one under **Releases**: the changelog entries since the last release, and `Patzer-<version>-macos-arm64.zip`, `Patzer-<version>-windows-x64.zip` and `Patzer-<version>-linux-x64.tar.gz` to download. To publish a new version, add an entry on top of `CHANGELOG.md`, set the same version in `Cargo.toml`, and push.
+`publish` is the main branch. GitHub Actions tests every push and pull request to it on macOS, Windows and Linux. After a push it also builds the app, and if the version has no release yet, it creates one under **Releases**: the changelog entries since the last release, and `Patzer-<version>-macos-arm64.dmg`, `Patzer-<version>-windows-x64.zip` and `Patzer-<version>-linux-x64.tar.gz` to download. To publish a new version, add an entry on top of `CHANGELOG.md`, set the same version in `Cargo.toml`, and push.
 
 The Mac build is not notarized: on another Mac, right-click the app and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
 

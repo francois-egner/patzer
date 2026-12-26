@@ -61,16 +61,14 @@ jobs:
       - name: Test the Stockfish installation
         run: cargo test --locked installs_the_real_stockfish -- --ignored
       - name: Bundle the app
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
         run: |
           ./scripts/bundle.sh
-          ditto -c -k --keepParent "dist/Patzer.app" "dist/Patzer-$VERSION-macos-arm64.zip"
+          ./scripts/dmg.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
           name: Patzer-macos-arm64
-          path: dist/Patzer-*-macos-arm64.zip
+          path: dist/Patzer-*-macos-arm64.dmg
           if-no-files-found: error
 
   windows:
@@ -206,4 +204,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: .github/scripts/create-release.sh "dist/Patzer-$VERSION-macos-arm64.zip" "dist/Patzer-$VERSION-windows-x64.zip" "dist/Patzer-$VERSION-linux-x64.tar.gz"
+        run: .github/scripts/create-release.sh "dist/Patzer-$VERSION-macos-arm64.dmg" "dist/Patzer-$VERSION-windows-x64.zip" "dist/Patzer-$VERSION-linux-x64.tar.gz"
