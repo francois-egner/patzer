@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 pub(crate) const HOST: &str = "https://lichess.org";
-const UA: &str = "ChessReview/0.1 (personal desktop chess app)";
+const UA: &str = concat!("ChessReview/", env!("CARGO_PKG_VERSION"), " (personal desktop chess app)");
 const CLIENT_ID: &str = "chess-review-desktop";
 /// `puzzle:write` lets solved puzzles count toward the puzzle rating.
 /// The rest unlock studies, following, messages, teams and tournaments.

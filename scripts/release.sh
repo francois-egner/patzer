@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the file to publish: a signed and notarized disk image other Macs open without a warning.
-# One-time setup: see "Publish" in README.md.
+# One-time setup: see "Notarized build" in README.md.
 #   SIGN_ID         certificate name, when there is more than one Developer ID
 #   NOTARY_PROFILE  name of the saved notary login (default: chess-review)
 set -euo pipefail
@@ -11,7 +11,7 @@ PROFILE="${NOTARY_PROFILE:-chess-review}"
 if [ -z "${SIGN_ID:-}" ]; then
   IDS="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | sort -u)"
   if [ -z "$IDS" ]; then
-    echo "No \"Developer ID Application\" certificate on this Mac. See \"Publish\" in README.md." >&2
+    echo "No \"Developer ID Application\" certificate on this Mac. See \"Notarized build\" in README.md." >&2
     exit 1
   elif [ "$(echo "$IDS" | wc -l)" -gt 1 ]; then
     printf 'More than one Developer ID. Set SIGN_ID to one of:\n%s\n' "$IDS" >&2
@@ -20,7 +20,7 @@ if [ -z "${SIGN_ID:-}" ]; then
   SIGN_ID="$IDS"
 fi
 if ! xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null 2>&1; then
-  echo "The notary login \"$PROFILE\" is missing or not accepted. See \"Publish\" in README.md." >&2
+  echo "The notary login \"$PROFILE\" is missing or not accepted. See \"Notarized build\" in README.md." >&2
   exit 1
 fi
 echo "Signing as: $SIGN_ID"

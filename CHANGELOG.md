@@ -1,0 +1,33 @@
+# Changelog
+
+## [0.2.0] - 2026-12-26
+
+### Added
+- Training, My mistakes: the worst mistakes of your reviewed games become exercises that come back after 1, 3, 7 and 21 days. Home shows what is waiting today.
+- Training, Openings: save lines from the analysis board or paste a PGN, drill them, and see in a review where the game left your lines.
+- Training, Insights: accuracy per game and per phase, kinds of mistakes and results per opening. "Review my last 20 games" fills it in the background.
+- Play offline: Stockfish at eight strengths, with take-back, from any position. "Play on from here" starts from a review or the analysis board.
+- Reviews show how long each move took, and how many mistakes were played fast or with little time left.
+- "This is me" marks a chess.com player as you, so those games count for Training.
+- Painted icons, badges and mascots for the four window themes.
+
+### Modified
+- Switching boards is faster, pieces are bigger, and the window remembers its size.
+- Lichess only sends games to signed-in apps now; the app says so instead of "No Lichess player with that username".
+
+### Fixed
+- Live games: a dropped connection reconnects instead of freezing, a move Lichess refused no longer stays on the board, and no engine runs beside a live game.
+- Reviews: an older analysis no longer takes over the screen, even trades are no longer explained as lost pieces, and "Next mistake" follows your colour when the board is flipped.
+- A stray `}` in a PGN no longer freezes the app.
+- Puzzles and Learn: a failed download can no longer rate a replayed puzzle, and promotion lessons no longer fail winning positions.
+- Watch, Community and Tournaments: no messages sent twice, and late answers no longer replace a newer choice.
+- Long names, chat text and links stay inside their cards.
+
+## [0.1.0] - 2026-12-25
+
+### Added
+- Review chess.com and Lichess games move by move with Stockfish: move grades, accuracy, coach text and an evaluation graph.
+- Play on Lichess: random opponents, the computer and friends, with chat, takebacks, premoves, Chess960 and correspondence games.
+- Lichess puzzles, lessons and drills, and an analysis board with opening explorer, endgame tablebase and studies.
+- Lichess TV, broadcasts, player profiles, teams and tournaments.
+- Several Lichess accounts, four window themes, eight boards and piece sets, and your own skins.

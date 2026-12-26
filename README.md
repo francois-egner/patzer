@@ -175,11 +175,15 @@ cargo run
 
 `dev.sh` uses its own data folder (`ChessAnalyzer-dev`), so sign in to Lichess once there if you need it.
 
-## Builds on GitHub
+## Versions and releases
 
-`publish` is the main branch. GitHub Actions tests every push and pull request to it, and each push also builds `Chess-Review-macos-arm64.zip` (download it from the run under **Actions**). That build is not notarized: on another Mac, right-click the app and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
+`CHANGELOG.md` lists what changed in each version. Its top entry, `Cargo.toml` and `Cargo.lock` must have the same version (check with `.github/scripts/check-version.sh`; `cargo check` updates the lock file).
 
-## Publish
+`publish` is the main branch. GitHub Actions tests every push and pull request to it. After a push it also builds the app, and if the version has no release yet, it creates one under **Releases**: the changelog entries since the last release, and `Chess-Review-<version>-macos-arm64.zip` to download. To publish a new version, add an entry on top of `CHANGELOG.md`, set the same version in `Cargo.toml`, and push.
+
+That build is not notarized: on another Mac, right-click the app and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
+
+## Notarized build
 
 `./scripts/release.sh` builds `dist/Chess-Review-<version>.dmg`, signed and notarized by Apple, so other Macs open it without a warning. The version comes from `Cargo.toml`.
 

@@ -1,0 +1,51 @@
+#!/bin/bash
+# Creates the GitHub release of the current version and attaches the given files.
+# The notes are all CHANGELOG.md entries since the release before it. An existing release stays as it is.
+#   create-release.sh FILE...
+#   DRY_RUN=1  only prints the notes
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+INFO="$(.github/scripts/check-version.sh)"
+VERSION="$(sed -n 's/^VERSION=//p' <<<"$INFO")"
+DATE="$(sed -n 's/^DATE=//p' <<<"$INFO")"
+TAG="v$VERSION"
+URL="https://github.com/$GITHUB_REPOSITORY"
+
+# A failed request must stop here, not look like "no releases yet".
+RELEASES="$(gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName | ltrimstr("v")')"
+if grep -Fxq "$VERSION" <<<"$RELEASES"; then
+  echo "::notice::Release $TAG already exists. A new version in CHANGELOG.md and Cargo.toml creates the next one."
+  exit 0
+fi
+# The newest release below this version.
+PREVIOUS="$(printf '%s\n%s\n' "$RELEASES" "$VERSION" | sed '/^$/d' | sort -V | grep -Fx -B1 "$VERSION" | grep -Fxv "$VERSION" || true)"
+
+NOTES="$(mktemp)"
+{
+  node .github/scripts/parse-changelog.js "$VERSION" "${PREVIOUS:-0.0.0}"
+  cat <<TXT
+
+## Download
+
+Get \`Chess-Review-$VERSION-macos-arm64.zip\` below: macOS 12 or newer, Apple silicon. Unzip it and drag **Chess Review** into Applications.
+
+- Stockfish is needed for reviews: \`brew install stockfish\`
+- The app is not notarized by Apple. Right-click it and pick **Open** the first time, or allow it in System Settings → Privacy & Security.
+
+---
+
+TXT
+  if [ -n "$PREVIOUS" ]; then
+    echo "[All code changes since v$PREVIOUS]($URL/compare/v$PREVIOUS...$TAG) · [Full changelog]($URL/blob/$TAG/CHANGELOG.md)"
+  else
+    echo "[Full changelog]($URL/blob/$TAG/CHANGELOG.md)"
+  fi
+} > "$NOTES"
+
+if [ -n "${DRY_RUN:-}" ]; then
+  cat "$NOTES"
+  exit 0
+fi
+for f in "$@"; do [ -f "$f" ] || { echo "::error::Missing file: $f" >&2; exit 1; }; done
+gh release create "$TAG" "$@" --target "$GITHUB_SHA" --title "$VERSION - $DATE" --notes-file "$NOTES"
