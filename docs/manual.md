@@ -83,7 +83,7 @@ It works for your own games too. Lichess players need a Lichess sign-in, chess.c
    - **Random opponent**: 10 minutes or longer only (Lichess rule for apps).
    - **Computer**: Lichess's own engine, level 1 to 8, Blitz allowed, always casual.
    - **Friend**: challenge a Lichess username, Blitz allowed. Challenges sent to you show up with Accept / Decline.
-3. Click a piece, then a highlighted square. Resign, abort and draw offers need a second click to confirm.
+3. Click a piece, then a highlighted square. Resign, abort and draw offers need a second click to confirm. **← →** look back through the moves and **↑ ↓** jump to the start and back to the game. The clocks keep running, and nothing can be moved until you are back (**Esc**, **↓** or **Back to the game**).
 4. When the game ends, **Review this game** runs the normal review.
 
 Lichess forbids engine help during a game, so Stockfish never runs while you play.
@@ -100,6 +100,7 @@ Puzzles come from Lichess (Puzzles in the sidebar, or the daily puzzle on Home).
 - Replays of puzzles you already played never change your rating.
 
 The panel has three tabs:
+- **Your weak spots:** themes picked from the mistakes in your reviewed games.
 - **Train:** every theme and opening, five difficulties, and the next puzzles already loaded.
 - **Dashboard:** strengths and weak themes over 7/30/90 days, plus "Retry your mistakes".
 - **History:** your recent puzzles; click one to play it again.
@@ -116,9 +117,20 @@ Training (sidebar) works on your own games. Your connected Lichess accounts coun
 - **Openings:** save lines from the analysis board (**Save this line to your openings**) or paste a PGN, where every variation becomes a line. The app plays the other side. Reviews then say where the game left your lines. **Find gaps** lists common replies you have no answer to, counted from Lichess games of players around your rating. **Add an answer** saves the reply Stockfish recommends. It needs a Lichess sign-in.
 - **Insights:** accuracy per game and per phase, your rating, results with White and with Black, the kinds of mistakes you make, and results per opening, for a time you choose. **Review my last 20 games** fills it in the background, about half a minute per game. It pauses while you play on Lichess.
 
+## Today's 10 minutes
+
+The card on Home makes one session from what is waiting: up to 5 of your mistakes, 5 safe-or-blunder positions, 3 opening lines, 1 won game, and 5 puzzles on your weakest theme. A bar at the top shows the step you are on. **Next step** moves on, **Skip** leaves a step out, **Show** brings you back to it.
+
+## Have I had this before?
+
+**In your games** on a review or on the analysis board lists your games that reached the position, by any order of moves, with what was played from there and your score. It searches the games Patzer has seen: your recent ones, reviewed ones, offline games and your games in PGN files. **Fetch my last 200 games** adds older ones from Lichess and chess.com.
+
 ## Play offline
 
 Play Stockfish on your own computer: no account, no internet, no clock. Eight strengths, from half-random moves to full strength. Take moves back, start from any position, and review the game afterwards. An unfinished game is kept when you close the app.
+
+- **Players like you:** the opponent picks each opening move as often as players around your Lichess rating play it. Once fewer than 30 games go on from a position, Stockfish takes over at the strength you chose. It needs a Lichess sign-in and the normal start position.
+- **Blindfold:** under **You see**, choose only your own pieces, or none. Type moves (`Nf3`, `exd5`, `o-o`) and press Enter. **Peek** shows the board; the app counts how often.
 
 ## Learn
 
@@ -178,6 +190,6 @@ Nine boards and piece sets: Night Hall, Walnut Club, Pixel Arcade, Handheld, Dun
 
 ## Data
 
-Saved in `~/Library/Application Support/Patzer/`, on Windows in `%APPDATA%\Patzer\`, on Linux in `~/.local/share/Patzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `drills.json`, `openings.json`, `insights.json`, `offline.json` and `fresh.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain (Windows: Credential Manager, Linux: password store) under `local.patzer.app.lichess`.
+Saved in `~/Library/Application Support/Patzer/`, on Windows in `%APPDATA%\Patzer\`, on Linux in `~/.local/share/Patzer/` (account names, play settings, cached analyses, and your training in `mistakes.json`, `drills.json`, `library.json`, `openings.json`, `insights.json`, `offline.json` and `fresh.json`). Delete that folder to reset. The Lichess sign-ins are in the Keychain (Windows: Credential Manager, Linux: password store) under `local.patzer.app.lichess`.
 
 Set `PATZER_DATA_DIR=/some/folder` to use another data folder (for testing). In that mode the Lichess key is stored as a file in that folder instead of the password store.

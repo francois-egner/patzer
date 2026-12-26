@@ -7,7 +7,7 @@
 use super::*;
 use crate::li_play::{self, ChatLine, NewGame, Ongoing, PlayMsg};
 use crate::lichess::{Challenge, Event};
-use crate::play::{LiveGame, Sound, format_clock};
+use crate::play::{LiveGame, Sound, browse, format_clock};
 use crate::storage::PlaySettings;
 use shakmaty::fen::Fen;
 use shakmaty::{CastlingMode, Move, PositionError};
@@ -79,6 +79,8 @@ struct Live {
     error: Option<String>,
     /// A move picked while the opponent was thinking, played as soon as it is legal.
     premove: Option<Move>,
+    /// An earlier position on the board (moves played in it), or None for the live game.
+    view: Option<usize>,
     chat: Vec<ChatLine>,
     /// Lines we sent that Lichess has not echoed back yet.
     chat_pending: Vec<String>,
@@ -462,6 +464,7 @@ impl ChessApp {
                                     // A takeback: whatever was picked no longer fits.
                                     self.board.reset();
                                     l.premove = None;
+                                    l.view = None;
                                 }
                                 if g.draw_offer.is_none() {
                                     l.offered_draw = false;
@@ -625,6 +628,7 @@ impl ChessApp {
             offered_draw: false,
             error: None,
             premove: None,
+            view: None,
             chat: Vec::new(),
             chat_pending: Vec::new(),
             draft: String::new(),
@@ -901,7 +905,8 @@ impl ChessApp {
     pub(super) fn play_board_source(&self) -> Option<(Chess, Color)> {
         let Phase::Live(l) = &self.play.phase else { return None };
         let g = l.game.as_ref()?;
-        if g.is_over() || g.unsupported {
+        // Looking back at an earlier position, nothing can be moved.
+        if g.is_over() || g.unsupported || l.view.is_some() {
             return None;
         }
         if g.my_turn() {
@@ -1016,12 +1021,22 @@ impl ChessApp {
                 edit_text(&mut self.play.settings.friend, ks, cx);
             }
             Phase::Waiting { .. } if ks.key == "escape" => self.cancel_wait(cx),
-            // While the chat field has the keyboard, every key is text.
+            // Arrows go through the moves, also from the chat field, which has no text cursor.
+            Phase::Live(l) if matches!(ks.key.as_str(), "left" | "right" | "up" | "down" | "home" | "end") => {
+                let moves = l.game.as_ref().map_or(0, |g| g.moves.len());
+                let view = browse(l.view, &ks.key, moves);
+                if view != l.view {
+                    l.view = view;
+                    self.board.reset();
+                }
+            }
+            // While the chat field has the keyboard, every other key is text.
             Phase::Live(l) if l.typing => match ks.key.as_str() {
                 "enter" => send = true,
                 "escape" => l.typing = false,
                 _ => edit_chat(&mut l.draft, ks, cx),
             },
+            Phase::Live(l) if ks.key == "escape" && l.view.is_some() => l.view = None,
             Phase::Live(l) if ks.key == "escape" => {
                 self.board.reset();
                 l.confirm = None;
@@ -1468,19 +1483,21 @@ impl ChessApp {
         // ----- board -----
         let skin = crate::skins::current();
         let mut highlights = Vec::new();
-        if let Some(m) = g.moves.last() {
+        let view = l.view.filter(|&i| i < g.moves.len());
+        let shown = view.unwrap_or(g.moves.len());
+        if let Some(m) = shown.checked_sub(1).map(|i| g.moves[i]) {
             if let Some(f) = m.from() {
                 highlights.push((f, skin.last_from_color()));
             }
             highlights.push((m.to(), skin.last_color()));
         }
-        if let Some(pm) = l.premove {
+        if let Some(pm) = l.premove.filter(|_| view.is_none()) {
             if let Some(f) = pm.from() {
                 highlights.push((f, hex_alpha(th().brass, 0.35)));
             }
             highlights.push((pm.to(), hex_alpha(th().brass, 0.5)));
         }
-        let pos = g.position().clone();
+        let pos = g.positions[shown].clone();
         let board = self.board_el(
             BoardSpec { pos: &pos, flipped, s: sq, highlights, badge_at: None, arrows: Vec::new(), input: Some(BoardKind::Play), coords: None, pieces: None },
             cx,
@@ -1610,6 +1627,29 @@ impl ChessApp {
 
         let banner = || div().flex().items_center().gap(u(10.)).p(u(12.)).rounded(rad(10.)).bg(hex_alpha(th().brass, 0.12));
         let note = |t: String| div().text_size(u(13.)).text_color(rgb(th().brass)).child(t);
+
+        if let Some(i) = view {
+            let at = match i.checked_sub(1) {
+                None => "the start position".to_string(),
+                Some(j) => {
+                    let before = &g.positions[j];
+                    let dots = if before.turn() == Color::White { "." } else { "…" };
+                    format!("after {}{dots} {}", before.fullmoves(), g.sans[j])
+                }
+            };
+            panel = panel.child(
+                banner()
+                    .child(div().flex_1().min_w_0().child(format!("Looking back: {at}")))
+                    .child(button("view-live", "Back to the game", true).h(u(30.)).on_click(cx.listener(
+                        |t, _: &ClickEvent, _, cx| {
+                            if let Phase::Live(l) = &mut t.play.phase {
+                                l.view = None;
+                            }
+                            cx.notify()
+                        },
+                    ))),
+            );
+        }
 
         if g.is_over() {
             let mut actions = div().flex().flex_wrap().gap(u(10.));

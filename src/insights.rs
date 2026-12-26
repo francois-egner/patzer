@@ -261,6 +261,25 @@ pub fn summarise(games: &[&Facts]) -> Summary {
     s
 }
 
+/// Puzzle themes that train what goes wrong most often: the theme, the kind of mistake and how
+/// many times it happened. Kinds without a clear pattern to practise are left out.
+pub fn weak_themes(games: &[&Facts]) -> Vec<(&'static str, ErrorKind, u32)> {
+    let mut out: Vec<(&'static str, ErrorKind, u32)> = Vec::new();
+    for (k, n) in summarise(games).kinds {
+        if matches!(k, ErrorKind::Positional | ErrorKind::Opening) {
+            continue;
+        }
+        match out.iter_mut().find(|t| t.0 == k.puzzle_theme()) {
+            Some(t) => t.2 += n,
+            None => out.push((k.puzzle_theme(), k, n)),
+        }
+    }
+    out.retain(|t| t.2 >= 2);
+    out.sort_by_key(|t| std::cmp::Reverse(t.2));
+    out.truncate(3);
+    out
+}
+
 impl Summary {
     /// The mistake most worth training: the most frequent one with a clear pattern to practise.
     pub fn main_weakness(&self) -> Option<(ErrorKind, u32)> {
@@ -280,6 +299,16 @@ impl Summary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn weak_themes_are_counted_by_theme() {
+        let f = |kinds: &[(ErrorKind, u32)]| Facts { kinds: kinds.iter().copied().collect(), ..Facts::default() };
+        let a = f(&[(ErrorKind::LostPiece, 2), (ErrorKind::Positional, 9), (ErrorKind::AllowedFork, 1)]);
+        let b = f(&[(ErrorKind::MissedMaterial, 2), (ErrorKind::MissedFork, 2)]);
+        let got: Vec<_> = weak_themes(&[&a, &b]).iter().map(|t| (t.0, t.2)).collect();
+        assert_eq!(got, [("hangingPiece", 4), ("fork", 3)]);
+        assert!(weak_themes(&[]).is_empty());
+    }
 
     #[test]
     fn a_game_becomes_facts() {

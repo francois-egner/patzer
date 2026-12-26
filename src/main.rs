@@ -11,6 +11,7 @@ mod gaps;
 mod lichess;
 mod pixel_ui;
 mod learn;
+mod library;
 mod lessons;
 mod li_events;
 mod li_explore;
@@ -31,6 +32,7 @@ mod scout;
 mod skins;
 mod setup;
 mod storage;
+mod today;
 mod ui;
 
 use gpui::{App, KeyBinding, Menu, MenuItem, actions};

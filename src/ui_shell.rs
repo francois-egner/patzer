@@ -503,6 +503,7 @@ impl ChessApp {
             Screen::Learn => Some(Icon::Learn),
             Screen::Training => Some(Icon::Training),
             Screen::Offline => Some(Icon::Offline),
+            Screen::Found => Some(Icon::Analysis),
             Screen::Login => None,
         };
         let count = self.games.len();
@@ -797,9 +798,9 @@ impl ChessApp {
                 &if name.is_empty() { "Welcome".to_string() } else { format!("Hello, {name}") },
                 "Review your games, train with puzzles, or play on Lichess.",
             ))
+            .child(self.today_card(cx))
             .children(self.error.clone().map(|e| div().text_size(u(13.)).text_color(rgb(th().loss)).child(e)))
             .children(self.signin_upgrade_banner(cx))
-            .children(self.due_card(cx))
             .children(self.auto_card(cx))
             .child(div().flex().gap(u(16.)).child(last_card).child(daily))
             .child(tiles)

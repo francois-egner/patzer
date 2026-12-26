@@ -17,12 +17,18 @@ pub(super) struct OfflineUi {
     error: Option<String>,
     /// Resigning asks once more.
     confirm: bool,
+    /// Blindfold: the move being typed, whether the pieces are shown for now, and how often that was asked.
+    typed: String,
+    peek: bool,
+    peeks: u32,
+    /// What there is to say about the opponent's last move, or about yours as typed.
+    said: Option<String>,
     generation: u64,
 }
 
 impl OfflineUi {
     pub(super) fn new() -> OfflineUi {
-        OfflineUi { shelf: Shelf::load(), playing: false, from: None, thinking: false, error: None, confirm: false, generation: 0 }
+        OfflineUi { shelf: Shelf::load(), playing: false, from: None, thinking: false, error: None, confirm: false, typed: String::new(), peek: false, peeks: 0, said: None, generation: 0 }
     }
 }
 
@@ -49,6 +55,16 @@ impl ChessApp {
         cx.notify();
     }
 
+    /// From Training, Openings: play your lines against what people really play.
+    pub(super) fn offline_spar(&mut self, color: Color, cx: &mut Context<Self>) {
+        self.set_pref("offline.people", "on");
+        self.offline_from(Chess::default(), color == Color::White, cx);
+    }
+
+    fn offline_hidden(&self) -> u8 {
+        self.pref("offline.hidden").and_then(|v| v.parse().ok()).unwrap_or(0u8).min(2)
+    }
+
     fn offline_level(&self) -> usize {
         self.pref("offline.level").and_then(|v| v.parse().ok()).unwrap_or(2usize).min(LEVELS.len() - 1)
     }
@@ -59,7 +75,10 @@ impl ChessApp {
             Some("random") => crate::learn::Rng::from_time().coin(),
             _ => true,
         };
-        let game = OfflineGame::new(storage::now(), self.offline_level(), white, self.offline.from.take().as_ref());
+        let mut game = OfflineGame::new(storage::now(), self.offline_level(), white, self.offline.from.take().as_ref());
+        // What people play is only known from the normal start.
+        game.people = self.pref("offline.people") == Some("on") && game.start.is_none();
+        game.hidden = self.offline_hidden();
         let o = &mut self.offline;
         o.shelf.current = Some(game);
         o.shelf.save();
@@ -67,6 +86,7 @@ impl ChessApp {
         o.thinking = false;
         o.error = None;
         o.confirm = false;
+        (o.typed, o.peek, o.peeks, o.said) = (String::new(), false, 0, None);
         o.generation += 1;
         self.board.reset();
         self.offline_reply(cx);
@@ -84,10 +104,14 @@ impl ChessApp {
             return;
         }
         let level = g.level();
+        let book = (g.people && !g.left_book).then(|| g.moves.clone());
         self.offline.thinking = true;
         self.offline.error = None;
         self.offline.generation += 1;
         let generation = self.offline.generation;
+        if let Some(moves) = book {
+            return self.offline_book(pos, moves, generation, cx);
+        }
         let mut rng = crate::learn::Rng::from_time();
         let random = (rng.below(100) < level.random).then(|| {
             let moves = pos.legal_moves();
@@ -126,9 +150,70 @@ impl ChessApp {
         );
     }
 
+    /// A move as people play it, while there are enough games to go by.
+    fn offline_book(&mut self, pos: Chess, moves: Vec<String>, generation: u64, cx: &mut Context<Self>) {
+        let Some(token) = self.token.clone() else {
+            self.offline.thinking = false;
+            self.offline.error = Some("Sign in to Lichess to play against what people play, or choose Stockfish as the opponent.".into());
+            return;
+        };
+        let groups = self.my_rating_groups();
+        let asked = std::time::Instant::now();
+        let work = move || {
+            let r = crate::li_explore::fetch_replies(&moves, &groups, &token);
+            std::thread::sleep(Duration::from_millis(500).saturating_sub(asked.elapsed()));
+            r
+        };
+        self.in_background(cx, work, move |t, r, cx| {
+            if t.offline.generation != generation {
+                return;
+            }
+            t.offline.thinking = false;
+            let played = match r {
+                Ok(p) => p,
+                Err(e) => return t.offline.error = Some(e),
+            };
+            let roll = crate::learn::Rng::from_time().below(1_000_000_000) as u64;
+            let pick = crate::offline::people_move(&played, roll).and_then(|(u, share)| Some((parse_uci(&pos, u)?, share)));
+            let Some(g) = t.offline.shelf.current.as_mut() else { return };
+            match pick {
+                Some((m, share)) => {
+                    g.play(m);
+                    t.offline.said = Some(format!("{share}% of players of your strength play this."));
+                    t.offline_saved();
+                }
+                None => {
+                    g.left_book = true;
+                    t.offline.said = Some("Too few games go on from here: Stockfish has taken over.".into());
+                    t.offline_reply(cx);
+                }
+            }
+        });
+    }
+
     fn offline_saved(&mut self) {
         self.offline.shelf.file_finished();
         self.offline.shelf.save();
+        if let Some(game) = self.offline.shelf.current.as_ref().and_then(|g| g.to_game()) {
+            self.library_add(std::slice::from_ref(&game), ME);
+        }
+    }
+
+    /// Enter in the blindfold field.
+    fn offline_typed(&mut self, cx: &mut Context<Self>) {
+        let Some((pos, me)) = self.offline_board_source() else { return };
+        if pos.turn() != me || self.offline.typed.is_empty() {
+            return;
+        }
+        match crate::offline::typed_move(&pos, &self.offline.typed) {
+            Some(m) => {
+                self.offline.typed.clear();
+                self.offline.said = None;
+                self.offline_move(m, cx);
+            }
+            None => self.offline.said = Some(format!("{} is not a move here.", self.offline.typed)),
+        }
+        cx.notify();
     }
 
     pub(super) fn offline_move(&mut self, m: Move, cx: &mut Context<Self>) {
@@ -203,7 +288,26 @@ impl ChessApp {
     }
 
     pub(super) fn offline_key(&mut self, ks: &gpui::Keystroke, cx: &mut Context<Self>) {
+        let blind = self.offline.playing && self.offline.shelf.current.as_ref().is_some_and(|g| g.hidden > 0 && g.ending.is_none());
+        if blind && ks.key != "escape" && !os::shortcut(&ks.modifiers) {
+            match ks.key.as_str() {
+                "enter" => self.offline_typed(cx),
+                "backspace" => {
+                    self.offline.typed.pop();
+                }
+                _ => {
+                    let typed = ks.key_char.as_deref().unwrap_or(&ks.key);
+                    if typed.len() == 1 && typed.chars().all(|c| c.is_ascii_alphanumeric() || "-=+#".contains(c)) && self.offline.typed.len() < 8 {
+                        self.offline.typed.push_str(typed);
+                        self.offline.said = None;
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
         if ks.key == "escape" {
+            self.offline.typed.clear();
             self.offline.confirm = false;
             self.board.reset();
             cx.notify();
@@ -236,6 +340,21 @@ impl ChessApp {
         }));
         let label = |t: &'static str| div().text_size(u(14.)).font_weight(FontWeight::SEMIBOLD).child(t);
         let from = self.offline.from.clone();
+        let people = self.pref("offline.people") == Some("on");
+        let opponents = seg_box().w(u(360.)).children([("off", "Stockfish"), ("on", "Players like you")].map(|(k, text)| {
+            seg_button(SharedString::from(format!("off-o-{k}")), text, people == (k == "on")).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| {
+                t.set_pref("offline.people", k);
+                cx.notify();
+            }))
+        }));
+        let hidden = self.offline_hidden();
+        let sight = seg_box().w(u(360.)).children([(0u8, "All pieces"), (1, "Only yours"), (2, "None")].map(|(k, text)| {
+            seg_button(SharedString::from(format!("off-h-{k}")), text, hidden == k).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| {
+                t.set_pref("offline.hidden", k.to_string());
+                cx.notify();
+            }))
+        }));
+        let explain = |t: &'static str| div().text_size(u(13.)).line_height(u(19.)).text_color(rgb(th().muted)).child(t);
         let start = div()
             .flex()
             .items_center()
@@ -265,7 +384,12 @@ impl ChessApp {
             .flex()
             .flex_col()
             .gap(u(14.))
-            .child(label("Strength"))
+            .child(label("Opponent"))
+            .child(opponents)
+            .children(people.then(|| {
+                explain("Opens with moves as often as players of your rating play them on Lichess, then Stockfish takes over. Needs a Lichess sign-in and the normal start.")
+            }))
+            .child(label(if people { "Strength afterwards" } else { "Strength" }))
             .child(levels)
             .child(div().text_size(u(13.)).text_color(rgb(th().muted)).child(format!(
                 "{} The numbers are Stockfish's own scale, not a Lichess rating.",
@@ -273,6 +397,9 @@ impl ChessApp {
             )))
             .child(label("You play"))
             .child(colors)
+            .child(label("You see"))
+            .child(sight)
+            .children((hidden > 0).then(|| explain("Blindfold practice: keep the position in your head. You type your moves, and can peek when you lose track.")))
             .child(label("Start position"))
             .child(start)
             .child(
@@ -356,17 +483,23 @@ impl ChessApp {
         let last = positions.len().checked_sub(2).and_then(|i| parse_uci(&positions[i], g.moves.last()?));
         let over = g.ending.is_some();
         let thinking = self.offline.thinking;
+        // Blindfold: nothing on the board that gives the hidden pieces away.
+        let blind = !over && g.hidden > 0;
+        let peek = self.offline.peek;
+        let shown = (blind && !peek).then(|| crate::offline::visible(pos.board(), g.me(), g.hidden));
+        let their_last = last.is_some() && pos.turn() == g.me();
+        let last_marks = if blind && !peek && (g.hidden == 2 || their_last) { None } else { last };
         let board = self.board_el(
             BoardSpec {
                 pos: &pos,
                 flipped: !g.me_white,
                 s: sq,
-                highlights: last_move_marks(last.map(|m| (m.from(), m.to()))),
+                highlights: last_move_marks(last_marks.map(|m| (m.from(), m.to()))),
                 badge_at: None,
                 arrows: Vec::new(),
-                input: Some(BoardKind::Offline),
+                input: (!(blind && !peek && g.hidden == 2)).then_some(BoardKind::Offline),
                 coords: None,
-                pieces: None,
+                pieces: shown,
             },
             cx,
         );
@@ -412,11 +545,51 @@ impl ChessApp {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(div().text_size(u(18.)).font_family(title_font()).font_weight(FontWeight::SEMIBOLD).child(format!("Stockfish, {}", g.level().name)))
-                            .child(div().text_size(u(12.)).text_color(rgb(th().muted)).child(g.level().about)),
+                            .child(div().text_size(u(18.)).font_family(title_font()).font_weight(FontWeight::SEMIBOLD).child(if g.people && !g.left_book {
+                                "Players like you".to_string()
+                            } else {
+                                format!("Stockfish, {}", g.level().name)
+                            }))
+                            .child(div().text_size(u(12.)).text_color(rgb(th().muted)).child(if g.people && !g.left_book {
+                                "Opening moves as people play them."
+                            } else {
+                                g.level().about
+                            })),
                     ),
             )
             .children(over.then(|| verdict_box(g.outcome() != "loss", g.result_text())))
+            .children(self.offline.said.clone().map(|t| div().text_size(u(13.)).text_color(rgb(th().brass)).child(t)))
+            .children(blind.then(|| {
+                let theirs = g.sans().pop().filter(|_| pos.turn() == me);
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(u(8.))
+                    .child(div().text_size(u(18.)).font_weight(FontWeight::BOLD).child(match theirs {
+                        Some(s) => format!("They played {s}"),
+                        None => "Your move".into(),
+                    }))
+                    .child(text_field(&self.offline.typed, "Type your move (Nf3, exd5, o-o), then Enter", true).h(u(38.)).text_size(u(15.)))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(u(10.))
+                            .child(button("off-peek", if peek { "Hide the pieces" } else { "Peek" }, false).on_click(cx.listener(
+                                |t, _: &ClickEvent, _, cx| {
+                                    t.offline.peek = !t.offline.peek;
+                                    t.offline.peeks += t.offline.peek as u32;
+                                    t.board.reset();
+                                    cx.notify();
+                                },
+                            )))
+                            .child(div().text_size(u(12.)).text_color(rgb(th().muted)).child(match self.offline.peeks {
+                                0 => "Not peeked yet".to_string(),
+                                1 => "Peeked once".into(),
+                                n => format!("Peeked {n} times"),
+                            })),
+                    )
+            }))
             .children(self.offline.error.clone().map(|e| {
                 div()
                     .flex()

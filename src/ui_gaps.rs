@@ -42,6 +42,12 @@ fn text(moves: &[Move]) -> String {
 }
 
 impl ChessApp {
+    /// Replies differ with strength, so look at players around your own rating.
+    pub(super) fn my_rating_groups(&self) -> String {
+        let facts = self.insights.record.of(Source::Lichess, &self.cfg.lichess_username);
+        gaps::rating_groups(crate::insights::rated(&facts, "").1.last().map_or(1500, |f| f.rating))
+    }
+
     pub(super) fn gaps_find(&mut self, color: Color, cx: &mut Context<Self>) {
         if self.gaps.loading || self.play.in_running_game() {
             return;
@@ -52,10 +58,7 @@ impl ChessApp {
             self.gaps.error = Some("Sign in to Lichess first: the numbers of what people play come from there.".into());
             return;
         };
-        // Replies differ with strength, so look at players around your own rating.
-        let facts = self.insights.record.of(Source::Lichess, &self.cfg.lichess_username);
-        let rating = crate::insights::rated(&facts, "").1.last().map_or(1500, |f| f.rating);
-        let groups = gaps::rating_groups(rating);
+        let groups = self.my_rating_groups();
         let tree = self.openings.book.tree(color).clone();
         let generation = self.gaps.generation;
         self.gaps.loading = true;

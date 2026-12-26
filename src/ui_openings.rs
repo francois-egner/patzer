@@ -82,13 +82,14 @@ impl ChessApp {
 
     // ----- drilling ------------------------------------------------------------------
 
-    /// From Home: the colour with lines waiting.
-    pub(super) fn drill_any_due(&mut self, cx: &mut Context<Self>) {
+    /// Up to `n` of the waiting lines, of the colour that has some.
+    pub(super) fn drill_due(&mut self, n: usize, cx: &mut Context<Self>) {
         let now = storage::now();
         if self.openings.book.due(self.openings.color, now).is_empty() {
             self.openings.color = !self.openings.color;
         }
-        let lines = self.openings.book.due(self.openings.color, now);
+        let mut lines = self.openings.book.due(self.openings.color, now);
+        lines.truncate(n);
         self.drill_start(lines, false, cx);
     }
 
@@ -304,6 +305,9 @@ impl ChessApp {
             )))
             .child(add)
             .child(paste)
+            .child(button("op-spar", "Spar against real replies", false).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| {
+                t.offline_spar(color, cx)
+            })))
             .child(button("op-gaps", "Find gaps", false).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| t.gaps_find(color, cx))));
         const SHOWN: usize = 100;
         let mut list = card().flex().flex_col().px(u(16.));

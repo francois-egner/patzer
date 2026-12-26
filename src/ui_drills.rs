@@ -146,10 +146,28 @@ impl ChessApp {
         self.drills.data.won.iter().find(|w| w.id == game && !w.converted && !w.removed)
     }
 
+    pub(super) fn drills_due(&self) -> usize {
+        self.drills.data.due(storage::now())
+    }
+
+    /// The won game to play out next.
+    pub(super) fn drills_next_won(&self) -> Option<String> {
+        self.drills.data.won_list().first().filter(|w| !w.converted).map(|w| w.id.clone())
+    }
+
+    pub(super) fn picks_running(&self) -> bool {
+        self.drills.round.as_ref().is_some_and(|r| r.now.is_some())
+    }
+
+    pub(super) fn won_running(&self) -> bool {
+        self.drills.playing.as_ref().is_some_and(|p| matches!(p.stage, Stage::Mine | Stage::Thinking))
+    }
+
     // ----- safe or blunder ---------------------------------------------------------------
 
-    fn picks_start(&mut self, cx: &mut Context<Self>) {
-        let (ids, practice) = self.drills.data.session(storage::now(), &mut crate::learn::Rng::from_time());
+    pub(super) fn picks_start(&mut self, n: usize, cx: &mut Context<Self>) {
+        let (mut ids, practice) = self.drills.data.session(storage::now(), &mut crate::learn::Rng::from_time());
+        ids.truncate(n);
         if !ids.is_empty() {
             self.drills.round = Some(Round { total: ids.len(), left: ids, done: 0, right: 0, practice, now: None });
             self.picks_next(cx);
@@ -461,7 +479,7 @@ impl ChessApp {
                         button("dr-start", if due > 0 { format!("Start with {n} {what}") } else { format!("Practise {n} {what}") }, true)
                             .h(u(42.))
                             .px(u(20.))
-                            .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.picks_start(cx))),
+                            .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.picks_start(drills::SESSION, cx))),
                     )
                     .children((due == 0).then(|| div().text_size(u(13.)).text_color(rgb(th().muted)).child("Nothing is waiting today."))),
             )

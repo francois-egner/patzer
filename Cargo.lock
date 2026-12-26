@@ -3625,7 +3625,7 @@ dependencies = [
 
 [[package]]
 name = "patzer"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dirs 7.0.0",
  "getrandom 0.4.4",

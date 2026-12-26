@@ -140,6 +140,7 @@ impl ChessApp {
             return 0;
         }
         self.drills_learn(game, user, rv);
+        self.library_add(std::slice::from_ref(game), user);
         let me = if game.user_is_white(user) { Color::White } else { Color::Black };
         let added = self.training.deck.add_game(game, me, rv, storage::now());
         if added > 0 {

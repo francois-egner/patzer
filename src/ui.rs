@@ -32,6 +32,10 @@ mod auto_view;
 mod retry_view;
 #[path = "ui_training.rs"]
 mod training_view;
+#[path = "ui_found.rs"]
+mod found_view;
+#[path = "ui_today.rs"]
+mod today_view;
 #[path = "ui_drills.rs"]
 mod drills_view;
 #[path = "ui_scout.rs"]
@@ -404,6 +408,8 @@ enum Screen {
     Training,
     /// Games against Stockfish on this Mac.
     Offline,
+    /// Your games that reached a position.
+    Found,
 }
 
 struct ReviewState {
@@ -471,6 +477,11 @@ pub struct ChessApp {
     auto: auto_view::AutoUi,
     training: training_view::TrainingUi,
     drills: drills_view::DrillsUi,
+    library: crate::library::Library,
+    found: Option<found_view::FoundUi>,
+    /// A review to jump into once it is ready: the game and the half-move.
+    open_at: Option<(String, usize)>,
+    today: Option<today_view::Running>,
     scout: Option<scout_view::Scout>,
     scout_gen: u64,
     gaps: gaps_view::GapsUi,
@@ -552,6 +563,10 @@ impl ChessApp {
             batch: None,
             auto: auto_view::AutoUi::new(),
             drills: drills_view::DrillsUi::new(&training.deck),
+            library: crate::library::Library::load(),
+            found: None,
+            open_at: None,
+            today: None,
             scout: None,
             scout_gen: 0,
             gaps: Default::default(),
@@ -706,6 +721,12 @@ impl ChessApp {
             scrolled_to: None,
         });
         self.screen = Screen::Review;
+        // Opened from the list of games that reached a position: go there.
+        if let Some((id, ply)) = self.open_at.take() {
+            if self.review.as_ref().is_some_and(|r| r.game.id == id) {
+                self.goto(ply, cx);
+            }
+        }
         cx.notify();
     }
 
@@ -1830,6 +1851,12 @@ impl ChessApp {
                 .child(button("to-analysis", "Analysis board", false).h(u(30.)).on_click(cx.listener(
                     |t, _: &ClickEvent, _, cx| t.explore_from_review(cx),
                 )))
+                .child(button("to-found", "In your games", false).h(u(30.)).on_click(cx.listener(|t, _: &ClickEvent, _, cx| {
+                    if let Some(r) = t.review.as_ref() {
+                        let (pos, flipped) = (r.review.positions[r.cur].clone(), r.flipped);
+                        t.found_open(pos, flipped, cx)
+                    }
+                })))
                 .child(
                     // One row high: hints that don't fit wrap out of sight.
                     div()
@@ -1862,6 +1889,12 @@ impl ChessApp {
                 }))
                 .child(drag())
             }
+            (Screen::Analysis, _) => bar.child(drag()).child(button("to-found", "In your games", false).h(u(30.)).on_click(cx.listener(
+                |t, _: &ClickEvent, _, cx| {
+                    let (pos, flipped) = t.explore_here();
+                    t.found_open(pos, flipped, cx)
+                },
+            ))),
             _ => bar.child(drag()),
         };
         bar.children(style).children(window_buttons(window))
@@ -1878,7 +1911,7 @@ impl Render for ChessApp {
         badges::set_scale(window.scale_factor() * k);
         // The window size in design pixels: the layout below works in these.
         // The title bar keeps its real height, so only the rest of the window scales.
-        let (vw, vh) = (real_w / k, (real_h - TITLEBAR_H) / k + TITLEBAR_H - self.setup.bar_h());
+        let (vw, vh) = (real_w / k, (real_h - TITLEBAR_H) / k + TITLEBAR_H - self.setup.bar_h() - self.today_bar_h());
         // Board square size that fits the window.
         let by_h = (vh - TITLEBAR_H - 44.0 * 2.0 - 38.0 - 28.0) / 8.0;
         let by_w = (vw - shell::SIDEBAR_W - 48.0 - 22.0 - 28.0 - 380.0) / 8.0;
@@ -1886,6 +1919,7 @@ impl Render for ChessApp {
 
         let titlebar = self.render_titlebar(window, cx);
         let setup = self.render_setup(cx);
+        let today = self.render_today_bar(cx);
         let body = match &self.screen {
             Screen::Login => self.render_login(cx),
             Screen::Home => self.render_home(cx),
@@ -1914,6 +1948,7 @@ impl Render for ChessApp {
             Screen::Learn => self.render_learn(sq, cx),
             Screen::Training => self.render_training(sq, cx),
             Screen::Offline => self.render_offline(sq, cx),
+            Screen::Found => self.render_found(cx),
         };
         let sidebar = self.render_sidebar(cx);
         div()
@@ -1932,7 +1967,7 @@ impl Render for ChessApp {
             .text_size(u(14.))
             .child(sidebar)
             .relative()
-            .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(titlebar).children(setup).child(body))
+            .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(titlebar).children(setup).children(today).child(body))
             .children(resize_edges(window))
             .children((self.board.picker && self.has_board()).then(|| self.render_style_picker(cx)))
     }

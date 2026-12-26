@@ -372,6 +372,20 @@ impl LiveGame {
     }
 }
 
+/// Which position the board shows after an arrow key, as the number of moves played in it.
+/// None is the live position, which new moves keep up to date.
+pub fn browse(view: Option<usize>, key: &str, moves: usize) -> Option<usize> {
+    let at = view.map_or(moves, |i| i.min(moves));
+    let next = match key {
+        "left" => at.saturating_sub(1),
+        "right" => at + 1,
+        "up" | "home" => 0,
+        "down" | "end" => moves,
+        _ => return view,
+    };
+    Some(next).filter(|&i| i < moves)
+}
+
 /// "4:05", or "0:09.3" in the last ten seconds.
 pub fn format_clock(ms: u64) -> String {
     let secs = ms / 1000;
@@ -412,6 +426,22 @@ mod tests {
                 ..Default::default()
             },
         }
+    }
+
+    #[test]
+    fn arrow_keys_step_back_through_the_game_and_return_to_it() {
+        assert_eq!(browse(None, "left", 4), Some(3));
+        assert_eq!(browse(Some(3), "left", 4), Some(2));
+        assert_eq!(browse(Some(0), "left", 4), Some(0));
+        assert_eq!(browse(Some(2), "right", 4), Some(3));
+        assert_eq!(browse(Some(3), "right", 4), None);
+        assert_eq!(browse(None, "right", 4), None);
+        assert_eq!(browse(None, "up", 4), Some(0));
+        assert_eq!(browse(Some(1), "down", 4), None);
+        // No moves yet: there is nothing to look back at.
+        assert_eq!(browse(None, "left", 0), None);
+        // A new move from the opponent does not move the view.
+        assert_eq!(browse(Some(2), "x", 5), Some(2));
     }
 
     #[test]

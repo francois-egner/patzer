@@ -4,8 +4,8 @@ use crate::games::{Game, Player, Source};
 use crate::li_explore::parse_fen;
 use crate::mistakes::{board_key, parse_uci, uci};
 use serde::{Deserialize, Serialize};
-use shakmaty::san::SanPlus;
-use shakmaty::{Chess, Color, Move, Position};
+use shakmaty::san::{San, SanPlus};
+use shakmaty::{Board, Chess, Color, Move, Position};
 
 pub struct Level {
     pub name: &'static str,
@@ -50,12 +50,21 @@ pub struct OfflineGame {
     /// UCI moves.
     pub moves: Vec<String>,
     pub ending: Option<Ending>,
+    /// The opponent plays what people play, for as long as there are games to go by.
+    #[serde(default)]
+    pub people: bool,
+    /// The game has left those games; Stockfish has taken over.
+    #[serde(default)]
+    pub left_book: bool,
+    /// Pieces you don't see: 0 none, 1 the opponent's, 2 all.
+    #[serde(default)]
+    pub hidden: u8,
 }
 
 impl OfflineGame {
     pub fn new(id: i64, level: usize, me_white: bool, start: Option<&Chess>) -> OfflineGame {
         let start = start.filter(|p| **p != Chess::default()).map(crate::review::fen_of);
-        let mut g = OfflineGame { id, level: level.min(LEVELS.len() - 1), me_white, start, moves: Vec::new(), ending: None };
+        let mut g = OfflineGame { id, level: level.min(LEVELS.len() - 1), me_white, start, moves: Vec::new(), ending: None, people: false, left_book: false, hidden: 0 };
         g.ending = natural_end(&g.positions());
         g
     }
@@ -191,6 +200,50 @@ fn natural_end(ps: &[Chess]) -> Option<Ending> {
     None
 }
 
+/// Below this many games, what people play says nothing.
+const FEW: u64 = 30;
+
+/// One of the moves people play, each as often as they play it. `roll` is any number; returns the
+/// move and its share in percent, or `None` when there are too few games.
+pub fn people_move(played: &[(String, u64)], roll: u64) -> Option<(&str, u32)> {
+    let total: u64 = played.iter().map(|p| p.1).sum();
+    if total < FEW {
+        return None;
+    }
+    let mut left = roll % total;
+    for (u, n) in played {
+        if left < *n {
+            return Some((u, (*n * 100 / total) as u32));
+        }
+        left -= n;
+    }
+    None
+}
+
+/// A move typed on the keyboard: "Nf3", "nf3", "o-o", "exd5" or "g1f3".
+pub fn typed_move(pos: &Chess, text: &str) -> Option<Move> {
+    let text = text.trim().trim_end_matches(['+', '#', '!', '?']);
+    let text = if text.starts_with(['o', 'O', '0']) { text.to_uppercase().replace('0', "O") } else { text.to_string() };
+    let read = |t: &str| t.parse::<San>().ok().and_then(|s| s.to_move(pos).ok());
+    // "bc4" is the bishop only when no pawn can do it.
+    let mut capital = text.clone();
+    if let Some(first) = capital.get_mut(0..1) {
+        first.make_ascii_uppercase();
+    }
+    read(&text).or_else(|| parse_uci(pos, &text.to_lowercase())).or_else(|| read(&capital))
+}
+
+/// The board as you may see it in a blindfold game.
+pub fn visible(board: &Board, me: Color, hidden: u8) -> Board {
+    let mut out = board.clone();
+    for sq in board.occupied() {
+        if hidden == 2 || (hidden == 1 && board.color_at(sq) != Some(me)) {
+            out.discard_piece_at(sq);
+        }
+    }
+    out
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Shelf {
@@ -294,5 +347,32 @@ mod tests {
         }
         // Analysis afterwards still searches at full strength.
         assert!(!e.analyse(&fen, true, 8, 500).unwrap().is_empty());
+    }
+
+    #[test]
+    fn people_move_as_often_as_they_play_it() {
+        let played = vec![("e7e5".to_string(), 60u64), ("c7c5".to_string(), 40)];
+        assert_eq!(people_move(&played, 0), Some(("e7e5", 60)));
+        assert_eq!(people_move(&played, 159), Some(("e7e5", 60)));
+        assert_eq!(people_move(&played, 60), Some(("c7c5", 40)));
+        assert_eq!(people_move(&[("e7e5".to_string(), 29)], 0), None);
+    }
+
+    #[test]
+    fn typed_moves_and_hidden_pieces() {
+        let start = Chess::default();
+        let knight = typed_move(&start, " nf3 ").unwrap();
+        assert_eq!(uci(knight), "g1f3");
+        assert_eq!(typed_move(&start, "g1f3"), Some(knight));
+        assert_eq!(uci(typed_move(&start, "e4!").unwrap()), "e2e4");
+        assert!(typed_move(&start, "e5").is_none() && typed_move(&start, "").is_none());
+        let italian = parse_fen("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1").unwrap();
+        assert!(typed_move(&italian, "o-o").is_some() && typed_move(&italian, "0-0").is_some());
+        // What the explorer calls castling is understood too.
+        assert!(parse_uci(&italian, "e1h1").is_some() && parse_uci(&italian, "e1g1").is_some());
+        let b = start.board();
+        assert_eq!(visible(b, Color::White, 0).occupied().count(), 32);
+        assert_eq!(visible(b, Color::White, 1).occupied().count(), 16);
+        assert_eq!(visible(b, Color::White, 2).occupied().count(), 0);
     }
 }

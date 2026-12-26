@@ -949,6 +949,11 @@ impl ChessApp {
         self.explore_position_line(Chess::default(), &ucis, flipped, cx);
     }
 
+    /// The position on the analysis board, and which way round it is.
+    pub(super) fn explore_here(&self) -> (Chess, bool) {
+        (self.explore.tree.nodes[self.explore.cur].pos.clone(), self.explore.flipped)
+    }
+
     /// Opens the analysis board on moves (UCI) played from `start`.
     pub(super) fn explore_position_line(&mut self, start: Chess, moves: &[String], flipped: bool, cx: &mut Context<Self>) {
         let mut tree = Tree::new(start);

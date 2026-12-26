@@ -376,6 +376,16 @@ impl ChessApp {
             if t.lookup_gen != generation {
                 return;
             }
+            // Games of yours in the file can be looked up by position too.
+            if let Ok(o) = &r {
+                let mine = |p: &str| t.is_me(Source::File, p);
+                let found: Vec<(Game, String)> =
+                    o.games.iter().filter(|g| mine(&g.white.username) || mine(&g.black.username)).map(|g| (g.clone(), t.file_user(g))).collect();
+                for (g, user) in found {
+                    t.library.add([&g], &user);
+                }
+                t.library.save();
+            }
             let Some(l) = t.lookup.as_mut() else { return };
             l.loading = false;
             match r {

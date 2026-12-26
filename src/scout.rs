@@ -20,7 +20,7 @@ pub struct Tally {
 }
 
 impl Tally {
-    fn add(&mut self, outcome: &str) {
+    pub fn add(&mut self, outcome: &str) {
         self.games += 1;
         self.wins += (outcome == "win") as u32;
         self.draws += (outcome == "draw") as u32;

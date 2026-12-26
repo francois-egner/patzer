@@ -1,7 +1,7 @@
 //! Training: your own mistakes as exercises. The other tabs live in `ui_drills.rs`,
 //! `ui_openings.rs` and `ui_insights.rs`.
 
-use super::shell::{icon, Icon, page_title, seg_box, seg_button};
+use super::shell::{page_title, seg_box, seg_button};
 use super::*;
 use crate::mistakes::{self, CLOSE, Card, Deck};
 use shakmaty::Move;
@@ -151,55 +151,24 @@ impl ChessApp {
         self.training.deck.due(now).len() + self.openings_due(now)
     }
 
-    /// The card on Home that brings you to today's training.
-    pub(super) fn due_card(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
-        let now = storage::now();
-        let (m, o) = (self.training.deck.due(now).len(), self.openings_due(now));
-        if m + o == 0 {
-            return None;
-        }
-        let mut parts = Vec::new();
-        if m > 0 {
-            parts.push(plural(m, "mistake from your games", "mistakes from your games"));
-        }
-        if o > 0 {
-            parts.push(plural(o, "opening line", "opening lines"));
-        }
-        let first = if m > 0 { Tab::Mistakes } else { Tab::Openings };
-        Some(
-            card()
-                .p(u(16.))
-                .flex()
-                .items_center()
-                .gap(u(16.))
-                .child(icon(Icon::Training, th().brass, 26.))
-                .child(
-                    div()
-                        .flex_1()
-                        .flex()
-                        .flex_col()
-                        .gap(u(2.))
-                        .child(div().text_size(u(14.)).font_weight(FontWeight::SEMIBOLD).child("Today's training"))
-                        .child(div().text_size(u(13.)).text_color(rgb(th().muted)).child(format!("{} to go over.", parts.join(" and ")))),
-                )
-                .child(button("due-train", "Start training", true).h(u(36.)).on_click(cx.listener(move |t, _: &ClickEvent, _, cx| {
-                    t.training.tab = first;
-                    t.open_training(cx);
-                    if first == Tab::Mistakes {
-                        t.start_due(cx);
-                    } else {
-                        t.drill_any_due(cx);
-                    }
-                }))),
-        )
-    }
-
     // ----- a session ---------------------------------------------------------------
 
     pub(super) fn start_due(&mut self, cx: &mut Context<Self>) {
         self.training.tab = Tab::Mistakes;
         let ids = self.training.deck.due(storage::now());
         self.start_session(ids, false, cx);
+    }
+
+    /// The first `n` of the waiting mistakes.
+    pub(super) fn mistakes_start(&mut self, n: usize, cx: &mut Context<Self>) {
+        self.training.tab = Tab::Mistakes;
+        let mut ids = self.training.deck.due(storage::now());
+        ids.truncate(n);
+        self.start_session(ids, false, cx);
+    }
+
+    pub(super) fn mistakes_running(&self) -> bool {
+        self.training.session.as_ref().is_some_and(|s| s.now.is_some())
     }
 
     /// Everything not learned yet, whatever its date.

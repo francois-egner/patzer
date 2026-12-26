@@ -200,47 +200,6 @@ pub fn play_sound(s: Sound) {
 
 pub use native::{delete_secret, open_url, read_secret, write_secret};
 
-/// A short tone per event, as a WAV file: the pitches one after the other, each fading out.
-#[cfg(any(target_os = "linux", test))]
-fn tones(s: Sound) -> Vec<u8> {
-    const RATE: u32 = 44_100;
-    let (notes, seconds): (&[f32], f32) = match s {
-        Sound::Move => (&[620.0], 0.07),
-        Sound::Capture => (&[430.0], 0.10),
-        Sound::Check => (&[880.0, 1175.0], 0.10),
-        Sound::Start => (&[523.0, 659.0, 784.0], 0.14),
-        Sound::End => (&[784.0, 659.0, 523.0], 0.18),
-        Sound::LowTime => (&[330.0, 330.0], 0.14),
-    };
-    let each = (RATE as f32 * seconds) as u32;
-    let mut pcm = Vec::new();
-    for f in notes {
-        for i in 0..each {
-            let t = i as f32 / RATE as f32;
-            // Starts within 3 ms and fades out, so nothing clicks.
-            let loud = (t / 0.003).min(1.0) * (1.0 - i as f32 / each as f32).powi(2);
-            let wave = (std::f32::consts::TAU * f * t).sin() + 0.3 * (std::f32::consts::TAU * 2.0 * f * t).sin();
-            pcm.extend(((wave * loud * 9000.0) as i16).to_le_bytes());
-        }
-    }
-    let mut wav = Vec::with_capacity(44 + pcm.len());
-    wav.extend(b"RIFF");
-    wav.extend((36 + pcm.len() as u32).to_le_bytes());
-    wav.extend(b"WAVEfmt ");
-    wav.extend(16u32.to_le_bytes());
-    // PCM, one channel.
-    wav.extend(1u16.to_le_bytes());
-    wav.extend(1u16.to_le_bytes());
-    wav.extend(RATE.to_le_bytes());
-    wav.extend((RATE * 2).to_le_bytes());
-    wav.extend(2u16.to_le_bytes());
-    wav.extend(16u16.to_le_bytes());
-    wav.extend(b"data");
-    wav.extend((pcm.len() as u32).to_le_bytes());
-    wav.extend(pcm);
-    wav
-}
-
 #[cfg(target_os = "macos")]
 mod native {
     use std::path::Path;

@@ -571,6 +571,19 @@ impl ChessApp {
         cx.notify();
     }
 
+    /// Puzzles finished since the app started.
+    pub(super) fn puzzles_answered(&self) -> u32 {
+        self.puzzles.solved + self.puzzles.missed
+    }
+
+    /// What goes wrong most often in your reviewed games, as puzzle themes.
+    pub(super) fn my_weak_themes(&self) -> Vec<(&'static str, crate::review::ErrorKind, u32)> {
+        let record = &self.insights.record;
+        let mut facts = record.of(Source::Lichess, &self.cfg.lichess_username);
+        facts.extend(record.of(Source::ChessCom, self.pref("me.chesscom").unwrap_or("")));
+        crate::insights::weak_themes(&facts)
+    }
+
     /// Train a theme or opening ("" = mix) from now on.
     pub(super) fn train_angle(&mut self, key: &str, cx: &mut Context<Self>) {
         let pz = &mut self.puzzles;
@@ -1008,6 +1021,23 @@ impl ChessApp {
             )));
         }
 
+        // Themes picked from what goes wrong in your own games.
+        let mine = self.my_weak_themes();
+        let (mode_normal, angle) = (self.puzzles.mode == Mode::Normal, self.puzzles.angle.clone());
+        let weak = (!mine.is_empty()).then(|| {
+            let chips = mine.iter().map(|&(theme, _, n)| {
+                let label = format!("{} · {n}×", li_puzzle::angle_name(theme));
+                chip(SharedString::from(format!("weak-{theme}")), label, mode_normal && angle == theme)
+                    .on_click(cx.listener(move |t, _: &ClickEvent, _, cx| t.train_angle(theme, cx)))
+            });
+            div()
+                .flex()
+                .flex_col()
+                .gap(u(8.))
+                .child(section_label("Your weak spots"))
+                .child(div().flex().flex_wrap().gap(u(6.)).children(chips))
+                .child(muted_line(format!("Most often in your reviewed games: {}.", mine[0].1.label().to_lowercase())))
+        });
         let mut themes = div().flex().flex_wrap().gap(u(6.));
         let normal = pz.mode == Mode::Normal;
         for (key, name) in THEMES {
@@ -1087,6 +1117,7 @@ impl ChessApp {
             .gap(u(16.))
             .child(rated_row)
             .child(div().flex().flex_col().gap(u(8.)).child(section_label("Difficulty")).child(diffs))
+            .children(weak)
             .child(div().flex().flex_col().gap(u(8.)).child(section_label("Themes")).child(themes))
             .child(stats)
             .children(signin_banner)

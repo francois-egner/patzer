@@ -63,10 +63,14 @@ Twelve openings are explained move by move, with the answers to what opponents p
 
 Look up any Lichess or chess.com player and press "Openings": what they play in their last 200 games, how they score with it, how they lose, and the line they do worst in.
 
+## Ten minutes a day
+
+One button on Home runs a short session from your own games: waiting mistakes, safe-or-blunder positions, opening lines, a won game and puzzles on your weak theme. And from any position you can ask which of your games were there before.
+
 ## Play, online or off
 
 - **On Lichess:** random opponents, friends, the computer, and arena and Swiss tournaments, with chat, premoves and rematches.
-- **Offline:** Stockfish in eight strengths, from half-random moves to full power. No account, no internet, no clock. Start from any position, including the one you just lost.
+- **Offline:** Stockfish in eight strengths, from half-random moves to full power. Or an opponent that opens like players of your rating, and blindfold practice with hidden pieces. No account, no internet, no clock. Start from any position, including the one you just lost.
 
 ![An offline game against Stockfish](docs/images/offline.webp)
 

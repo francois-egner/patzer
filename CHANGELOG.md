@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.7.0] - 2026-12-26
+
+### Added
+- Live games: the arrow keys look back through the moves (← → one move, ↑ ↓ start and back), while the clocks keep running.
+- Today's 10 minutes: one button on Home takes you through your waiting mistakes, safe-or-blunder positions, opening lines, a won game and five puzzles.
+- Puzzles, "Your weak spots": themes picked from the mistakes in your reviewed games, such as forks or hanging pieces.
+- "In your games", on a review and on the analysis board: every game of yours that reached the position, what was played there and how it went.
+- Play offline, "Players like you": the opponent opens with the moves players of your rating really play, then Stockfish takes over. Also from Training, Openings with "Spar against real replies". Needs a Lichess sign-in.
+- Play offline, blindfold practice: hide your opponent's pieces or all of them, type your moves and peek when you lose track.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added
