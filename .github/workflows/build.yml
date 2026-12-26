@@ -92,7 +92,7 @@ jobs:
           curl -fsSL --retry 3 -o stockfish.zip "$STOCKFISH_URL"
           echo "$STOCKFISH_SHA256 *stockfish.zip" | sha256sum -c
           mkdir sf bin
-          unzip -q stockfish.zip -d sf
+          /c/Windows/System32/tar.exe -xf stockfish.zip -C sf
           cp "$(find sf -name 'stockfish*.exe' | head -1)" bin/stockfish.exe
           cygpath -w "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
