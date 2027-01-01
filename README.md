@@ -118,6 +118,10 @@ You need a 64-bit Intel or AMD computer, Ubuntu 22.04 or a similarly recent dist
 1. Download the `linux-x64.tar.gz` from the [latest release](https://github.com/francois-egner/patzer/releases/latest) and unpack it.
 2. Run `./install.sh` in the new folder. Patzer is then in your app menu. `./install.sh --remove` removes it.
 
+### Updates
+
+Patzer tells you when there is a new version, shows what changed, and installs it with one click. From a version before 0.9.0, download the new one by hand once.
+
 ### First game
 
 Click **Games**, pick chess.com, type your username and open a game. For Lichess games, sign in first.
@@ -125,7 +129,7 @@ Click **Games**, pick chess.com, type your username and open a game. For Lichess
 ## Your data, and fair play
 
 - **It stays on your computer.** Reviews, exercises and statistics are files in your user folder. There is no Patzer account, no ads and no tracking.
-- **It only talks to the chess sites.** Lichess and chess.com for games, puzzles, explorer and tablebase. The one exception is GitHub, for the Stockfish download, and only when you press the button. Your Lichess password is never seen by the app; the sign-in key is kept in the macOS Keychain, the Windows Credential Manager or the password store of your Linux desktop.
+- **It only talks to the chess sites.** Lichess and chess.com for games, puzzles, explorer and tablebase. The one exception is GitHub: Patzer looks there for a new version of itself, which you can turn off, and downloads it or Stockfish when you press the button. Your Lichess password is never seen by the app; the sign-in key is kept in the macOS Keychain, the Windows Credential Manager or the password store of your Linux desktop.
 - **No help during games.** Stockfish never runs while you play a live game on Lichess.
 
 ## Build it yourself

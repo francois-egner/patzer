@@ -115,10 +115,14 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// 0 to 1.
+    /// 0 to 1, for the download of Stockfish.
     pub fn share(&self) -> f32 {
-        let total = download().map_or(1, |d| d.size);
-        (self.bytes.load(Ordering::Relaxed) as f32 / total as f32).min(1.0)
+        self.share_of(download().map_or(1, |d| d.size))
+    }
+
+    /// 0 to 1, for a download of `total` bytes.
+    pub fn share_of(&self, total: u64) -> f32 {
+        (self.bytes.load(Ordering::Relaxed) as f32 / total.max(1) as f32).min(1.0)
     }
 }
 
@@ -163,7 +167,8 @@ fn fetch(d: &Download, work: &Path, progress: &Progress) -> Result<PathBuf, Stri
 }
 
 /// Copies `from` to `path` and fails unless its checksum is `sha256`.
-fn save_checked(from: &mut dyn Read, path: &Path, sha256: &str, progress: &Progress) -> Result<(), String> {
+pub fn save_checked(from: &mut dyn Read, path: &Path, sha256: &str, progress: &Progress) -> Result<(), String> {
+    let cant_save = |e: std::io::Error| format!("Could not save the download: {e}");
     let mut file = std::fs::File::create(path).map_err(cant_save)?;
     let mut hash = Sha256::new();
     let mut buf = vec![0u8; 128 * 1024];

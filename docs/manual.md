@@ -10,6 +10,20 @@ At every start Patzer checks whether Stockfish is there and works. If not, a bar
 
 If you already have Stockfish, Patzer uses it. It looks in the usual places of Homebrew, winget and Linux packages and in your `PATH`; on Windows also next to `Patzer.exe`. Without Stockfish you can still play on Lichess, solve puzzles and watch games.
 
+## Updates
+
+Patzer looks for a new version at the start and every six hours. If there is one, a bar appears at the top of the window, but never during a live game.
+
+- **What's new** lists every change since the version you have.
+- **Update now** downloads the new version from GitHub, compares its checksum, tries it, and puts it in the place of the old one. You can keep using Patzer. **Restart now** starts the new version; otherwise it starts the next time you open the app.
+- **Later** hides the bar until the next start. **Skip this version**, in the panel, hides it until the version after that.
+
+Click the version at the bottom of the sidebar to look for updates yourself or to turn off **Look for updates automatically**. On a Mac, **Check for Updates…** is also in the Patzer menu. Your games and training are kept.
+
+After an update, macOS can ask once whether Patzer may use its Lichess sign-in in the Keychain. Choose **Always Allow**.
+
+If Patzer may not change the folder it is in, it says so. On a Mac, drag it into Applications and start it from there. Versions before 0.9.0 can't update themselves: install the new version by hand once.
+
 ## Use it
 
 1. **Sign in to Lichess** to see your own games under **Games**. To review anyone else, pick Lichess or chess.com there, type a username and press Enter. chess.com needs no sign-in; Lichess only sends games to signed-in apps.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0] - 2027-01-01
+
+### Added
+- Patzer tells you when there is a new version: a bar at the top says how much is new, and "What's new" lists every change since the version you have.
+- "Update now" downloads the new version, checks it and installs it while you keep using the app. Restart when it suits you. During a live game the bar stays away.
+- The version at the bottom of the sidebar opens the same panel. There you can look for updates yourself, skip a version or turn the automatic check off. On a Mac it is also in the Patzer menu.
+
 ## [0.8.0] - 2026-12-26
 
 ### Modified

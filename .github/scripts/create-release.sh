@@ -1,5 +1,6 @@
 #!/bin/bash
 # Creates the GitHub release of the current version and attaches the given files.
+# The app reads these notes and looks for these file names to update itself (src/update.rs).
 # The notes are all CHANGELOG.md entries since the release before it. An existing release stays as it is.
 #   create-release.sh FILE...
 #   DRY_RUN=1  only prints the notes

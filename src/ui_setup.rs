@@ -3,6 +3,44 @@
 use super::*;
 use crate::setup::{self, Health, Progress};
 
+/// Height of a notice bar in design pixels.
+pub(super) const NOTICE_H: f32 = 58.0;
+
+/// A bar under the title bar with a title and one line of text. Buttons are added on the right.
+pub(super) fn notice_bar(title: String, text: String) -> gpui::Div {
+    div()
+        .h(u(NOTICE_H))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .gap(u(12.))
+        .px(u(24.))
+        .bg(rgb(th().surface))
+        .border_t_1()
+        .border_b_1()
+        .border_color(rgb(th().line))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(div().text_size(u(14.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                .child(div().truncate().text_size(u(12.)).text_color(rgb(th().muted)).child(text)),
+        )
+}
+
+/// How far a download is, 0 to 1.
+pub(super) fn progress_line(share: f32) -> gpui::Div {
+    div()
+        .w(u(220.))
+        .h(u(6.))
+        .flex_shrink_0()
+        .rounded(round_r())
+        .bg(rgb(th().line))
+        .child(div().h_full().w(gpui::relative(share)).rounded(round_r()).bg(rgb(th().brass)))
+}
+
 enum State {
     /// Nothing to say: Stockfish works, or the check is still running.
     Fine,
@@ -24,7 +62,7 @@ impl SetupUi {
 
     /// Height of the bar in design pixels, 0 when it is hidden.
     pub(super) fn bar_h(&self) -> f32 {
-        if matches!(self.state, State::Fine) { 0.0 } else { 58.0 }
+        if matches!(self.state, State::Fine) { 0.0 } else { NOTICE_H }
     }
 }
 
@@ -133,34 +171,11 @@ impl ChessApp {
                 .flex_shrink_0()
                 .on_click(cx.listener(|t, _: &ClickEvent, _, cx| t.setup_install(cx)))
         };
-        let bar = div()
-            .h(u(self.setup.bar_h()))
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .gap(u(12.))
-            .px(u(24.))
-            .bg(rgb(th().surface))
-            .border_t_1()
-            .border_b_1()
-            .border_color(rgb(th().line))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(div().text_size(u(14.)).font_weight(FontWeight::SEMIBOLD).child(title.to_string()))
-                    .child(div().truncate().text_size(u(12.)).text_color(rgb(th().muted)).child(text)),
-            );
+        let bar = notice_bar(title.to_string(), text);
         Some(match &self.setup.state {
             State::Installing(p) => {
                 let cancel = p.clone();
-                bar.child(
-                    div().w(u(220.)).h(u(6.)).flex_shrink_0().rounded(round_r()).bg(rgb(th().line)).child(
-                        div().h_full().w(gpui::relative(p.share())).rounded(round_r()).bg(rgb(th().brass)),
-                    ),
-                )
+                bar.child(progress_line(p.share()))
                 .child(button("setup-cancel", "Cancel", false).flex_shrink_0().on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                     cancel.cancel.store(true, Ordering::Relaxed);
                     cx.notify();

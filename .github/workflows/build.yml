@@ -64,6 +64,8 @@ jobs:
         run: |
           ./scripts/bundle.sh
           ./scripts/dmg.sh
+      - name: Test the update with the finished package
+        run: PATZER_PACKAGE="$(ls dist/Patzer-*-macos-arm64.dmg)" cargo test --locked installs_a_package -- --ignored
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
@@ -111,6 +113,9 @@ jobs:
         run: |
           ./scripts/bundle.ps1
           Compress-Archive -Path dist/Patzer -DestinationPath "dist/Patzer-$env:VERSION-windows-x64.zip"
+      - name: Test the update with the finished package
+        shell: bash
+        run: PATZER_PACKAGE="$(ls dist/Patzer-*-windows-x64.zip)" cargo test --locked installs_a_package -- --ignored
       - name: Start the app
         shell: bash
         # A window that never opens or a missing DLL ends the program at once.
@@ -165,6 +170,8 @@ jobs:
         run: cargo test --locked installs_the_real_stockfish -- --ignored
       - name: Bundle the app
         run: ./scripts/bundle-linux.sh
+      - name: Test the update with the finished package
+        run: PATZER_PACKAGE="$(ls dist/Patzer-*-linux-x64.tar.gz)" cargo test --locked installs_a_package -- --ignored
       - name: Start the app
         # A window that never opens or a missing library ends the program at once.
         run: |

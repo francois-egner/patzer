@@ -34,11 +34,12 @@ mod setup;
 mod storage;
 mod today;
 mod ui;
+mod update;
 
 use gpui::{App, KeyBinding, Menu, MenuItem, actions};
 use gpui_platform::application;
 
-actions!(patzer, [Quit]);
+actions!(patzer, [Quit, CheckForUpdates]);
 
 /// Prints problems of the window system and the graphics driver to the terminal.
 struct Problems;
@@ -56,6 +57,11 @@ impl log::Log for Problems {
 }
 
 fn main() {
+    // An update is tried with this before it replaces the app.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("{}", update::CURRENT);
+        return;
+    }
     let _ = log::set_logger(&Problems).map(|()| log::set_max_level(log::LevelFilter::Warn));
     storage::move_old_data();
     application().run(|cx: &mut App| {
@@ -65,7 +71,11 @@ fn main() {
         cx.bind_keys([KeyBinding::new(if cfg!(target_os = "macos") { "cmd-q" } else { "ctrl-q" }, Quit, None)]);
         cx.set_menus(vec![Menu {
             name: "Patzer".into(),
-            items: vec![MenuItem::action("Quit Patzer", Quit)],
+            items: vec![
+                MenuItem::action("Check for Updates…", CheckForUpdates),
+                MenuItem::separator(),
+                MenuItem::action("Quit Patzer", Quit),
+            ],
             disabled: false,
         }]);
         ui::open_main_window(cx);

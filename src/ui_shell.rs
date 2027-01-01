@@ -611,10 +611,13 @@ impl ChessApp {
             .child(accounts)
             .child(
                 seg_box()
-                    .m(u(12.))
+                    .mx(u(12.))
+                    .mt(u(12.))
+                    .mb(u(6.))
                     .child(theme_btn("Dark", false))
                     .child(theme_btn("Light", true)),
             )
+            .child(self.update_link(cx))
     }
 
     // ----- home -------------------------------------------------------------------

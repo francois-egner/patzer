@@ -48,6 +48,8 @@ mod openings_view;
 mod insights_view;
 #[path = "ui_setup.rs"]
 mod setup_view;
+#[path = "ui_update.rs"]
+mod update_view;
 #[path = "ui_offline.rs"]
 mod offline_view;
 
@@ -489,6 +491,8 @@ pub struct ChessApp {
     insights: insights_view::InsightsUi,
     /// Whether Stockfish is there, and its installation.
     setup: setup_view::SetupUi,
+    /// A newer version of Patzer, and its installation.
+    update: update_view::UpdateUi,
     offline: offline_view::OfflineUi,
     /// What the Lichess sign-in allows (None until checked or when signed out).
     scopes: Option<Vec<String>>,
@@ -575,6 +579,7 @@ impl ChessApp {
             insights: insights_view::InsightsUi::new(),
             offline: offline_view::OfflineUi::new(),
             setup: setup_view::SetupUi::new(),
+            update: Default::default(),
             scopes: None,
         };
         app.check_scopes(cx);
@@ -584,6 +589,7 @@ impl ChessApp {
             app.ensure_play_running(cx);
         }
         app.setup_check(cx);
+        app.update_begin(cx);
         app.load_games(cx);
         app.auto_begin(cx);
         app
@@ -803,6 +809,9 @@ impl ChessApp {
 
     fn on_key(&mut self, ev: &KeyDownEvent, _w: &mut Window, cx: &mut Context<Self>) {
         let ks = &ev.keystroke;
+        if self.update_key(&ks.key, cx) {
+            return;
+        }
         if matches!(self.screen, Screen::Review) && self.retry_key(&ks.key, cx) {
             return;
         }
@@ -1911,7 +1920,7 @@ impl Render for ChessApp {
         badges::set_scale(window.scale_factor() * k);
         // The window size in design pixels: the layout below works in these.
         // The title bar keeps its real height, so only the rest of the window scales.
-        let (vw, vh) = (real_w / k, (real_h - TITLEBAR_H) / k + TITLEBAR_H - self.setup.bar_h() - self.today_bar_h());
+        let (vw, vh) = (real_w / k, (real_h - TITLEBAR_H) / k + TITLEBAR_H - self.setup.bar_h() - self.update_bar_h() - self.today_bar_h());
         // Board square size that fits the window.
         let by_h = (vh - TITLEBAR_H - 44.0 * 2.0 - 38.0 - 28.0) / 8.0;
         let by_w = (vw - shell::SIDEBAR_W - 48.0 - 22.0 - 28.0 - 380.0) / 8.0;
@@ -1919,6 +1928,7 @@ impl Render for ChessApp {
 
         let titlebar = self.render_titlebar(window, cx);
         let setup = self.render_setup(cx);
+        let update = self.render_update_bar(cx);
         let today = self.render_today_bar(cx);
         let body = match &self.screen {
             Screen::Login => self.render_login(cx),
@@ -1954,6 +1964,7 @@ impl Render for ChessApp {
         div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
+            .on_action(cx.listener(|t, _: &crate::CheckForUpdates, _, cx| t.update_open(cx)))
             // Dragged pieces follow the pointer anywhere in the window.
             .on_mouse_move(cx.listener(|t, ev: &gpui::MouseMoveEvent, _, cx| t.board_mouse_move(ev, cx)))
             .on_mouse_up(MouseButton::Left, cx.listener(|t, ev: &gpui::MouseUpEvent, _, cx| t.board_mouse_up(ev, cx)))
@@ -1967,9 +1978,10 @@ impl Render for ChessApp {
             .text_size(u(14.))
             .child(sidebar)
             .relative()
-            .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(titlebar).children(setup).children(today).child(body))
+            .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(titlebar).children(setup).children(update).children(today).child(body))
             .children(resize_edges(window))
             .children((self.board.picker && self.has_board()).then(|| self.render_style_picker(cx)))
+            .children(self.render_update_panel(cx))
     }
 }
 

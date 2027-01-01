@@ -36,6 +36,14 @@ Problems of the window system and the graphics driver are printed to the termina
 
 `src/setup.rs` checks Stockfish and installs it, `src/ui_setup.rs` is the bar in the window. The version, sizes and checksums of the downloads are at the top of `src/setup.rs`; take them from the [Stockfish releases](https://github.com/official-stockfish/Stockfish/releases). To try the real download: `cargo test installs_the_real_stockfish -- --ignored`.
 
+## Updates
+
+`src/update.rs` looks for new versions and installs them, `src/ui_update.rs` is the bar and the panel. It reads the GitHub releases: the version is the tag, the changes come from the changelog entries at the start of the notes, and the file must be named `Patzer-<version>-macos-arm64.dmg`, `-windows-x64.zip` or `-linux-x64.tar.gz`. Keep these names and the form of `CHANGELOG.md`, or installed apps stop finding updates.
+
+The download is compared with the SHA-256 checksum GitHub gives for it. Then the new program runs once with `--version`; only if it answers with the right version does it replace the old one. CI tests this with the finished package on all three systems.
+
+Builds made with `cargo run` don't look for updates by themselves. To try the whole thing, set `PATZER_RELEASES_URL` to a file in the form of the [releases API](https://docs.github.com/en/rest/releases/releases#list-releases) (debug builds only). Only a packaged app can replace itself.
+
 ## Piece art
 
 The painted sets are in `assets/gfx/skins`. `scripts/gfx_cut.py … --pieces` cuts a generated sheet and gives each piece the height it has in the standard Lichess sets (king 85 % of the square, pawn 68 %). A test checks every set.
